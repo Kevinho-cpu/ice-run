@@ -275,7 +275,7 @@ function solveLevel(g,needKey){ return minMovesLevel(g,needKey)>=0; }
 const TILE=40, COLS=19, ROWS=13, W=COLS*TILE, H=ROWS*TILE;
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const BEST_KEY='iceRunBest_v2';
+const BEST_KEY='iceRunBest_v21';
 let best={};
 try{ best=JSON.parse(localStorage.getItem(BEST_KEY)||'{}')||{}; }catch(e){ best={}; }
 function saveBest(){ try{ localStorage.setItem(BEST_KEY,JSON.stringify(best)); }catch(e){} }
