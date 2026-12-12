@@ -113,22 +113,24 @@ function buildGrid(){
     (r===0||c===0||r===12||c===18)?'#':'.'));
 }
 
-/* 用「滑行路径 + 终点挡砖」构造关卡，保证必有解 */
+/* 用「滑行路径 + 终点挡砖」构造关卡；按关号强制最短步数下限，杜绝捷径 */
 function makeLevel(n){
   const rand = mulberry32(n*7919 + 20261212);
   const needKey = n>=3 && n%3!==1;
-  const wallP = Math.min(.06+n*.005,.22);
-  const breakP = Math.min(.02+n*.006,.16);
-  const trapP = Math.min(.01+n*.004,.10);
+  const wantTrap = Math.min(2+Math.floor(n*.14),16);
+  const wantBreak = Math.min(3+Math.floor(n*.18),22);
+  const wantWall = Math.min(4+Math.floor(n*.10),14);
   const usePortal = n>=6;
-  const segs = Math.min(5+Math.floor(n/7),14);
+  const targetMoves = Math.min(4+Math.floor(n*.3),22);
+  const segs = Math.min(7+Math.floor(n/4),24);
+  const minWaypoints = needKey?3:2;
+  let best=null, bestMoves=-1;
 
-  for(let attempt=0; attempt<400; attempt++){
-    const g=buildGrid();
+  for(let attempt=0; attempt<900; attempt++){
+    let g=buildGrid();
     const occupied=new Set(['1,1']);
     let c=1,r=1, lastDir=null;
-    const waypoints=[{c,r}];
-    let ok=true;
+    const waypoints=[{c,r}], segments=[];
 
     for(let s=0;s<segs;s++){
       const choices=Object.keys(DIRS).filter(d=>d!==lastDir);
@@ -144,83 +146,112 @@ function makeLevel(n){
           if(occupied.has(`${nc},${nr}`)) break;
           const sc=nc+dc, sr=nr+dr;
           if(sc>=1&&sc<=17&&sr>=1&&sr<=11&&occupied.has(`${sc},${sr}`)) break;
-          eps.push({c:nc,r:nr,sc,sr,dc,dr});
+          eps.push({c:nc,r:nr,sc,sr});
         }
         if(eps.length){ dir=d; endpoints=eps; break; }
       }
-      if(!dir||!endpoints.length){ ok=false; break; }
+      if(!dir||!endpoints.length) break;
       const ep=endpoints[endpoints.length-1];
       const [dc,dr]=DIRS[dir];
       const pathSteps=Math.abs(ep.c-c)+Math.abs(ep.r-r);
       for(let k=0;k<=pathSteps;k++) occupied.add(`${c+dc*k},${r+dr*k}`);
-      // 路径上每格清空
       for(let k=1;k<=pathSteps;k++) g[r+dr*k][c+dc*k]='.';
-      // 终点后的挡砖：固定下来，后续路径/填充都不得覆盖
       if(ep.sc>=1&&ep.sc<=17&&ep.sr>=1&&ep.sr<=11){
         g[ep.sr][ep.sc]='#'; occupied.add(`${ep.sc},${ep.sr}`);
       }
+      segments.push({c0:c,r0:r,c1:ep.c,r1:ep.r,dc,dr,steps:pathSteps});
       c=ep.c; r=ep.r; lastDir=dir; waypoints.push({c,r});
     }
-    if(!ok||waypoints.length<3) continue;
+    if(waypoints.length<minWaypoints||waypoints.length-1<targetMoves) continue;
 
-    // 起点/终点周边清空
+    // 沿解路径两侧加护栏，阻断「跳过整段路径」的捷径；关数越高护栏越密
+    const guardP=Math.min(.12+n*.009,.72);
+    for(const seg of segments){
+      const sides=seg.dc===0?[[-1,0],[1,0]]:[[0,-1],[0,1]];
+      for(let k=0;k<=seg.steps;k++){
+        const cc=seg.c0+seg.dc*k, rr=seg.r0+seg.dr*k;
+        for(const [ox,oy] of sides){
+          const gc=cc+ox, gr=rr+oy;
+          if(gc<1||gc>17||gr<1||gr>11||occupied.has(`${gc},${gr}`)) continue;
+          if(rand()<guardP) g[gr][gc]='#';
+        }
+      }
+    }
+
+    // 已有挡砖先登记，起点/宝箱周边清空时不得抹掉它们
+    const stops=new Set();
+    for(let rr=1;rr<=11;rr++) for(let cc=1;cc<=17;cc++) if(g[rr][cc]==='#') stops.add(`${cc},${rr}`);
     const chest={c,r};
     for(const p of [{c:1,r:1},chest]){
       for(let rr=p.r-1;rr<=p.r+1;rr++) for(let cc=p.c-1;cc<=p.c+1;cc++)
-        if(rr>=1&&rr<=11&&cc>=1&&cc<=17) g[rr][cc]='.';
+        if(rr>=1&&rr<=11&&cc>=1&&cc<=17&&!stops.has(`${cc},${rr}`)) g[rr][cc]='.';
     }
-    // 钥匙放在中段必经点
     const keyPos=needKey?waypoints[Math.max(1,Math.floor(waypoints.length/2))]:null;
 
-    // 其余格子按概率填充，路径与挡砖不动
-    const stops=new Set();
-    for(let rr=1;rr<=11;rr++) for(let cc=1;cc<=17;cc++) if(g[rr][cc]==='#') stops.add(`${cc},${rr}`);
-    for(let rr=1;rr<=11;rr++) for(let cc=1;cc<=17;cc++){
-      if(occupied.has(`${cc},${rr}`)||stops.has(`${cc},${rr}`)) continue;
-      const v=rand();
-      if(v<trapP) g[rr][cc]='~';
-      else if(v<trapP+breakP) g[rr][cc]='B';
-      else if(v<trapP+breakP+wallP) g[rr][cc]='#';
-    }
+    const fillable=[];
+    for(let rr=1;rr<=11;rr++) for(let cc=1;cc<=17;cc++)
+      if(!occupied.has(`${cc},${rr}`)&&!stops.has(`${cc},${rr}`)) fillable.push({c:cc,r:rr});
+    for(let i=fillable.length-1;i>0;i--){ const j=Math.floor(rand()*(i+1)); [fillable[i],fillable[j]]=[fillable[j],fillable[i]]; }
+    fillable.forEach((p,i)=>{
+      g[p.r][p.c]=i<wantTrap?'~':i<wantTrap+wantBreak?'B':i<wantTrap+wantBreak+wantWall?'#':'.';
+    });
 
-    // 传送门：放在非路径空格
     const free=[];
     for(let rr=1;rr<=11;rr++) for(let cc=1;cc<=17;cc++)
       if(g[rr][cc]==='.'&&!occupied.has(`${cc},${rr}`)) free.push({c:cc,r:rr});
-    if(usePortal&&free.length>=2){
-      const i=Math.floor(rand()*free.length);
-      let j=Math.floor(rand()*free.length); if(j===i) j=(j+1)%free.length;
-      g[free[i].r][free[i].c]='P'; g[free[j].r][free[j].c]='Q';
-    }
 
     if(keyPos) g[keyPos.r][keyPos.c]='K';
     g[chest.r][chest.c]='C';
     g[1][1]='S';
-    if(solveLevel(g,needKey)){
-      return {
-        name:NAMES[(n-1)%NAMES.length], needKey,
-        tip:`第 ${n} 关 · ${needKey?'需先取钥匙 · ':''}${usePortal?'含传送门 · ':''}冰砖撞两次碎`,
+
+    const mv=minMovesLevel(g,needKey);
+    if(mv<0) continue;
+    const tipBase=`第 ${n} 关 · 参考 ${mv} 步 · ${needKey?'需先取钥匙 · ':''}`;
+    if(mv>bestMoves){
+      bestMoves=mv;
+      best={name:NAMES[(n-1)%NAMES.length],needKey,tip:tipBase+'冰砖撞两次碎',
         map:g.map(row=>row.join('')),
-        breaks:g.flatMap((row,r)=>row.map((ch,c)=>ch==='B'?{c,r,hp:2}:null)).filter(Boolean),
-        key:keyPos||null, chest, portals:free.filter(p=>g[p.r][p.c]==='P'||g[p.r][p.c]==='Q')
-      };
+        breaks:g.flatMap((row,rr)=>row.map((ch,cc)=>ch==='B'?{c:cc,r:rr,hp:2}:null)).filter(Boolean),
+        key:keyPos,chest,portals:[],par:mv};
     }
+    if(mv<targetMoves) continue;
+
+    let hasPortal=false;
+    if(usePortal&&free.length>=2){
+      for(let t=0;t<24;t++){
+        const i=Math.floor(rand()*free.length);
+        let j=Math.floor(rand()*free.length); if(j===i) j=(j+1)%free.length;
+        const gg=g.map(row=>row.slice());
+        gg[free[i].r][free[i].c]='P'; gg[free[j].r][free[j].c]='Q';
+        if(minMovesLevel(gg,needKey)>=targetMoves){ g=gg; hasPortal=true; break; }
+      }
+    }
+    const par=minMovesLevel(g,needKey);
+    return {
+      name:NAMES[(n-1)%NAMES.length], needKey,
+      tip:tipBase+(hasPortal?'含传送门 · ':'')+'冰砖撞两次碎',
+      map:g.map(row=>row.join('')),
+      breaks:g.flatMap((row,rr)=>row.map((ch,cc)=>ch==='B'?{c:cc,r:rr,hp:2}:null)).filter(Boolean),
+      key:keyPos, chest, portals:free.filter(p=>g[p.r][p.c]==='P'||g[p.r][p.c]==='Q'), par
+    };
   }
-  // 兜底：一条直路 + 宝箱
-  const g=buildGrid(); g[1][1]='S'; g[1][17]='C'; g[6][9]='o';
+  if(best) return best;
+  // 理论上不会走到：兜底直路
+  const g=buildGrid(); g[1][1]='S'; g[1][17]='C';
   return {name:'初雪平原',needKey:false,tip:`第 ${n} 关`,map:g.map(row=>row.join('')),
-    breaks:[],key:null,chest:{c:17,r:1},portals:[]};
+    breaks:[],key:null,chest:{c:17,r:1},portals:[],par:1};
 }
 
 /* 保守求解器：把冰砖/陷阱当墙，验证「钥匙→宝箱」必有滑行解 */
-function solveLevel(g,needKey){
+/* 保守求解器：冰块/冰窟当墙；返回最短滑行步数，-1 为无解 */
+function minMovesLevel(g,needKey){
   const keyOf=(c,r,k)=>`${c},${r},${k}`;
-  const start={c:1,r:1}, seen=new Set([keyOf(1,1,0)]), q=[{c:1,r:1,k:0}];
+  const seen=new Set([keyOf(1,1,0)]), q=[{c:1,r:1,k:0,d:0}];
   const portal={};
   for(let r=0;r<13;r++) for(let c=0;c<19;c++) if(g[r][c]==='P'||g[r][c]==='Q') portal[g[r][c]]={c,r};
-  while(q.length){
-    const st=q.shift();
-    if(g[st.r][st.c]==='C'&&(!needKey||st.k)) return true;
+  for(let qi=0;qi<q.length;qi++){
+    const st=q[qi];
+    if(g[st.r][st.c]==='C'&&(!needKey||st.k)) return st.d;
     for(const [dc,dr] of Object.values(DIRS)){
       let c=st.c,r=st.r,k=st.k, guard=0;
       while(guard++<40){
@@ -233,11 +264,12 @@ function solveLevel(g,needKey){
         if(g[r][c]==='C') break;
       }
       const kk=keyOf(c,r,k);
-      if(!seen.has(kk)){ seen.add(kk); q.push({c,r,k}); }
+      if(!seen.has(kk)){ seen.add(kk); q.push({c,r,k,d:st.d+1}); }
     }
   }
-  return false;
+  return -1;
 }
+function solveLevel(g,needKey){ return minMovesLevel(g,needKey)>=0; }
 /*LEVELS_END*/
 
 const TILE=40, COLS=19, ROWS=13, W=COLS*TILE, H=ROWS*TILE;
