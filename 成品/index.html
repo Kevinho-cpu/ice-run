@@ -57,7 +57,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
   <header>
     <div>
       <h1>❄ 冰原闯关</h1>
-      <div class="sub">100 关随机冰原 · 破冰 / 陷阱 / 传送布局 · 无步数限制 · v2.6</div>
+      <div class="sub">100 关随机冰原 · 破冰须离开再回来 · 陷阱 / 传送布局 · v2.7</div>
     </div>
     <div class="bar" id="levelTabs"></div>
   </header>
@@ -77,7 +77,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
 
   <div class="controls">
     <div class="hint">
-      方向键 = 滑行至障碍停下；<b>冰块要撞两次才碎，碎后才能穿过去</b>。陷阱踩到退回起点 +5 秒；传送门是到达宝箱的唯一通路。
+      方向键 = 滑行至障碍停下；<b>冰块撞第 1 次裂开，必须先滑走再回来撞第 2 次才碎</b>。原地连撞无效。陷阱退回起点 +5 秒；传送门是到达宝箱的唯一通路。
     </div>
     <div class="dpad">
       <button class="up" data-k="up">↑</button>
@@ -96,275 +96,158 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
 
 <script>
 /*LEVELS_START*/
-const LEVEL_COUNT = 100;
-const NAMES = ["初雪平原","冰裂谷","霜风峡","雪松林","蓝冰湖","碎冰滩","寒潮岭","极光原","白雾沼","玄冰城"];
-const DIRS = { up:[0,-1], down:[0,1], left:[-1,0], right:[1,0] };
+const LEVEL_COUNT=100;
+const NAMES=["初雪平原","冰裂谷","霜风峡","雪松林","蓝冰湖","碎冰滩","寒潮岭","极光原","白雾沼","玄冰城"];
+const DIRS={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function buildGrid(){return Array.from({length:13},(_,r)=>Array.from({length:19},(_,c)=>(r===0||c===0||r===12||c===18)?'#':'.'));}
+function shuffle(a,rand){for(let i=a.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 
-function mulberry32(a){
-  return function(){
-    a |= 0; a = a + 0x6D2B79F5 | 0;
-    let t = Math.imul(a ^ a >>> 15, 1 | a);
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
-}
-function buildGrid(){
-  return Array.from({length:13},(_,r)=>Array.from({length:19},(_,c)=>
-    (r===0||c===0||r===12||c===18)?'#':'.'));
-}
-function shuffle(a,rand){
-  for(let i=a.length-1;i>0;i--){ const j=Math.floor(rand()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
-  return a;
-}
-function findChar(g,ch){
-  for(let r=1;r<12;r++)for(let c=1;c<18;c++)if(g[r][c]===ch)return {c,r};
-  return null;
-}
-
-/* 求解器：与游戏逻辑一致。撞 B 无论 hp 均停下并 hp+1；hp>=2 表示已碎可穿行。
-   陷阱视为负面效果（回起点+罚时），最优解避开 → 该方向不入队。传送踩到即转移并停下。 */
-function solveLevel(g,needKey,opt={}){
-  const {avoidTrap=true,disableTele=false}=opt;
-  const br=[];
-  for(let r=1;r<12;r++)for(let c=1;c<18;c++)if(g[r][c]==='B')br.push(`${c},${r}`);
-  const bi={}; br.forEach((s,i)=>{bi[s]=i;});
+function solve(g,needKey,opt={}){
+  const {avoidTrap=true,disableTele=false,noIce=false}=opt;
+  const br=[];for(let r=1;r<12;r++)for(let c=1;c<18;c++)if(g[r][c]==='B')br.push(`${c},${r}`);
+  const bi={};br.forEach((s,i)=>bi[s]=i);
   const hp0='0'.repeat(br.length);
   let P=null,Q=null;
-  for(let r=1;r<12;r++)for(let c=1;c<18;c++){
-    if(g[r][c]==='P')P={c,r};
-    if(g[r][c]==='Q')Q={c,r};
-  }
-  const S=findChar(g,'S')||{c:1,r:1}, C=findChar(g,'C');
-  if(!C)return -1;
-  const q=[{c:S.c,r:S.r,k:0,h:hp0,d:0}], seen=new Set([`${S.c},${S.r},0,${hp0}`]);
+  for(let r=1;r<12;r++)for(let c=1;c<18;c++){if(g[r][c]==='P')P={c,r};if(g[r][c]==='Q')Q={c,r};}
+  const q=[{c:1,r:1,k:0,h:hp0,locked:'',d:0,breaks:0}],seen=new Set([`1,1,0,${hp0},`]);
   for(let qi=0;qi<q.length;qi++){
     const st=q[qi];
     for(const [dc,dr] of Object.values(DIRS)){
-      let c=st.c,r=st.r,k=st.k,h=st.h,trap=false,chest=false,guard=0;
+      let c=st.c,r=st.r,k=st.k,h=st.h,locked=st.locked,bk=st.breaks,trap=false,chest=false,guard=0,noop=false;
       while(guard++<60){
         const nc=c+dc,nr=r+dr;
         if(nc<1||nc>17||nr<1||nr>11)break;
         const ahead=g[nr][nc];
         if(ahead==='#')break;
-        if(ahead==='B'){
-          const id=bi[`${nc},${nr}`], hp=+h[id];
-          if(hp<2){h=h.slice(0,id)+(hp+1)+h.slice(id+1);break;}
+        if(ahead==='B'&&!noIce){
+          const ik=`${nc},${nr}`,id=bi[ik],hp=+h[id];
+          if(hp<2){
+            if(locked===ik){noop=true;break;}
+            h=h.slice(0,id)+(hp+1)+h.slice(id+1);locked=ik;bk++;break;
+          }
         }
         c=nc;r=nr;
-        const at=g[r][c];
-        if(at==='~'){trap=true;break;}
-        if(at==='K')k=1;
-        if(!disableTele&&at==='P'&&Q){c=Q.c;r=Q.r;break;}
-        if(!disableTele&&at==='Q'&&P){c=P.c;r=P.r;break;}
-        if(at==='C'){chest=true;break;}
+        if(g[r][c]==='~'){trap=true;break;}
+        if(g[r][c]==='K')k=1;
+        if(!disableTele&&g[r][c]==='P'&&Q){c=Q.c;r=Q.r;break;}
+        if(!disableTele&&g[r][c]==='Q'&&P){c=P.c;r=P.r;break;}
+        if(g[r][c]==='C'){chest=true;break;}
       }
       if(trap&&avoidTrap)continue;
-      if(chest&&(!needKey||k))return st.d+1;
-      const key=`${c},${r},${k},${h}`;
-      if(!seen.has(key)){seen.add(key);q.push({c,r,k,h,d:st.d+1});}
+      if(chest&&(!needKey||k))return {d:st.d+1,breaks:bk};
+      if(c!==st.c||r!==st.r)locked='';
+      if(noop)continue;
+      const key=`${c},${r},${k},${h},${locked},${bk}`;
+      if(!seen.has(key)){seen.add(key);q.push({c,r,k,h,locked,d:st.d+1,breaks:bk});}
     }
   }
-  return -1;
+  return null;
 }
+function par(g,needKey,opt){const r=solve(g,needKey,opt);return r?r.d:-1;}
 
-/* 收集所有滑行真实落点（玩家按方向后停下的格子），用于放置有效陷阱 */
-function collectLandings(g,needKey){
-  const br=[];
-  for(let r=1;r<12;r++)for(let c=1;c<18;c++)if(g[r][c]==='B')br.push(`${c},${r}`);
-  const bi={}; br.forEach((s,i)=>{bi[s]=i;});
-  const hp0='0'.repeat(br.length);
-  let P=null,Q=null;
-  for(let r=1;r<12;r++)for(let c=1;c<18;c++){
-    if(g[r][c]==='P')P={c,r};
-    if(g[r][c]==='Q')Q={c,r};
-  }
-  const S=findChar(g,'S')||{c:1,r:1};
-  const q=[{c:S.c,r:S.r,k:0,h:hp0}], seen=new Set([`${S.c},${S.r},0,${hp0}`]);
-  const land=new Set();
-  let guardTotal=0;
-  for(let qi=0;qi<q.length&&guardTotal<4000;qi++){
-    const st=q[qi];
-    for(const [dc,dr] of Object.values(DIRS)){
-      let c=st.c,r=st.r,k=st.k,h=st.h,guard=0;
-      while(guard++<60){
-        const nc=c+dc,nr=r+dr;
-        if(nc<1||nc>17||nr<1||nr>11)break;
-        const ahead=g[nr][nc];
-        if(ahead==='#')break;
-        if(ahead==='B'){
-          const id=bi[`${nc},${nr}`],hp=+h[id];
-          if(hp<2){h=h.slice(0,id)+(hp+1)+h.slice(id+1);break;}
-        }
-        c=nc;r=nr;
-        if(ahead==='K')k=1;
-        if(ahead==='P'&&Q){c=Q.c;r=Q.r;break;}
-        if(ahead==='Q'&&P){c=P.c;r=P.r;break;}
-        if(ahead==='C')break;
-      }
-      land.add(`${c},${r}`);
-      const key=`${c},${r},${k},${h}`;
-      if(!seen.has(key)){seen.add(key);q.push({c,r,k,h});guardTotal++;}
-    }
-  }
-  return land;
-}
-
-/* 隔离房间：右下角，C 只能在房内，只能经 P→Q 进入 */
-function buildRoom(g,rand,extraIce){
-  for(let r=3;r<=9;r++) g[r][12]='#';
-  for(let c=12;c<=17;c++){ g[3][c]='#'; g[9][c]='#'; }
-  for(let r=4;r<=6;r++) g[r][15]='#';
-  g[4][13]='Q';
-  g[8][17]='C';
-  const cells=[];
-  for(let r=4;r<=8;r++)for(let c=13;c<=17;c++)
-    if(g[r][c]==='.'&&!((c===13&&r===4)||(c===17&&r===8))) cells.push({c,r});
-  shuffle(cells,rand);
-  for(let i=0;i<extraIce&&i<cells.length;i++){
-    const p=cells[i];
-    g[p.r][p.c]='B';
-  }
-  return {Q:{c:13,r:4},C:{c:17,r:8}};
-}
-
+/* 简单布局：随机墙块 + 冰砖 + 传送房间 + 陷阱 */
 function makeLevel(n){
   const rand=mulberry32(n*7919+20261212);
   const needKey=n>=3&&n%3!==1;
   const hasPortal=n>=8;
-  const iceCount=Math.min(1+Math.floor(n/9),6);
-  const trapCount=Math.min(1+Math.floor(n/6),10);
-  const minPar=Math.min(6+Math.floor(n*.16),15);
-  const segCount=Math.min(6+Math.floor(n/5),13);
-  let best=null, bestScore=-1;
-
-  for(let attempt=0;attempt<1200;attempt++){
+  const iceCount=Math.min(1+Math.floor(n/12),4);
+  const trapCount=Math.min(1+Math.floor(n/10),7);
+  let best=null,bestScore=-1;
+  for(let attempt=0;attempt<20000;attempt++){
     const g=buildGrid();
-    const occ=new Set(['1,1']);
-    let c=1,r=1,lastDir=null;
-    const wp=[{c,r}], segs=[];
-    const maxC=hasPortal?11:17;
-    // 同方向概率：制造"必须撞碎冰砖才能继续"的穿行段
-    const sameP=Math.min(.12+n*.006,.45);
-    for(let s=0;s<segCount;s++){
-      const allowSame=rand()<sameP;
-      const choices=Object.keys(DIRS).filter(d=>allowSame||d!==lastDir);
-      shuffle(choices,rand);
-      let dir=null,eps=[];
-      const maxLen=2+Math.floor(rand()*3);
-      for(const d of choices){
-        const [dc,dr]=DIRS[d], es=[];
-        for(let k=1;k<=maxLen;k++){
-          const nc=c+dc*k,nr=r+dr*k;
-          if(nc<1||nc>maxC||nr<1||nr>11)break;
-          if(occ.has(`${nc},${nr}`))break;
-          const sc=nc+dc,sr=nr+dr;
-          if(sc<1||sc>maxC||sr<1||sr>11)break;
-          if(occ.has(`${sc},${sr}`))break;
-          es.push({c:nc,r:nr,sc,sr});
-        }
-        if(es.length){dir=d;eps=es;break;}
-      }
-      if(!dir)break;
-      const ep=eps[eps.length-1],[dc,dr]=DIRS[dir];
-      const steps=Math.abs(ep.c-c)+Math.abs(ep.r-r);
-      for(let k=0;k<=steps;k++)occ.add(`${c+dc*k},${r+dr*k}`);
-      for(let k=1;k<=steps;k++)g[r+dr*k][c+dc*k]='.';
-      const sameAsPrev=lastDir===dir;
-      segs.push({c0:c,r0:r,dc,dr,steps,sc:ep.sc,sr:ep.sr,sameAsPrev});
-      c=ep.c;r=ep.r;lastDir=dir;wp.push({c,r});
-    }
-    if(wp.length<3)continue;
-
-    // 段末障碍：同方向衔接处必须是 B（撞碎后才能穿过去）；其余按冰砖配额
-    const iceSegs=new Set();
-    segs.forEach((s,i)=>{ if(s.sameAsPrev)iceSegs.add(i); });
-    const others=shuffle(segs.map((_,i)=>i).filter(i=>!iceSegs.has(i)),rand);
-    for(const i of others.slice(0,Math.max(0,iceCount-iceSegs.size)))iceSegs.add(i);
-    segs.forEach((s,i)=>{ g[s.sr][s.sc]=iceSegs.has(i)?'B':'#'; });
-
-    // 路径侧向小墙，增加停靠点
-    const guardP=Math.min(.10+n*.005,.32);
-    for(const seg of segs){
-      const sides=seg.dc===0?[[-1,0],[1,0]]:[[0,-1],[0,1]];
-      for(let k=0;k<=seg.steps;k++){
-        const cc=seg.c0+seg.dc*k, rr=seg.r0+seg.dr*k;
-        for(const [ox,oy] of sides){
-          const gc=cc+ox,gr=rr+oy;
-          if(gc<1||gc>maxC||gr<1||gr>11||occ.has(`${gc},${gr}`))continue;
-          if(g[gr][gc]==='.'&&rand()<guardP)g[gr][gc]='#';
-        }
+    // 随机墙块
+    const wc=8+Math.floor(n/4);
+    for(let i=0;i<wc;i++){
+      const horiz=rand()<.5,len=2+Math.floor(rand()*3);
+      const c0=2+Math.floor(rand()*14),r0=2+Math.floor(rand()*8);
+      for(let k=0;k<len;k++){
+        const c=c0+(horiz?k:0),r=r0+(horiz?0:k);
+        if(c>=1&&c<=17&&r>=1&&r<=11)g[r][c]='#';
       }
     }
-
-    let chest, Ppos=null;
+    // 起点与宝箱
+    g[1][1]='S';
+    let chest;
     if(hasPortal){
-      const room=buildRoom(g,rand,Math.min(2,Math.floor(n/35)));
-      chest=room.C;
-      const tails=wp.slice(Math.max(1,wp.length-3)).filter(p=>g[p.r][p.c]!=='S'&&p.c<=maxC);
-      const pp=tails.length?tails[tails.length-1]:wp[wp.length-1];
-      if(g[pp.r][pp.c]==='B'||g[pp.r][pp.c]==='#')continue;
-      g[pp.r][pp.c]='P'; Ppos=pp;
+      // 隔离房间
+      for(let r=3;r<=9;r++)g[r][12]='#';
+      for(let c=12;c<=17;c++){g[3][c]='#';g[9][c]='#';}
+      for(let r=4;r<=6;r++)g[r][15]='#';
+      g[4][13]='Q';g[8][17]='C';chest={c:17,r:8};
+      // P 放左侧随机空位
+      const ps=[];for(let r=1;r<12;r++)for(let c=1;c<12;c++)if(g[r][c]==='.')ps.push({c,r});
+      if(!ps.length)continue;
+      const pp=ps[Math.floor(rand()*ps.length)];g[pp.r][pp.c]='P';
     }else{
-      chest=wp[wp.length-1];
+      const cs=[];for(let r=7;r<=11;r++)for(let c=12;c<=17;c++)if(g[r][c]==='.')cs.push({c,r});
+      if(!cs.length)continue;
+      chest=cs[Math.floor(rand()*cs.length)];g[chest.r][chest.c]='C';
     }
-
+    // 冰砖：随机放，确保周围有侧向出口
+    let ice=0;
+    for(let t=0;t<iceCount*12&&ice<iceCount;t++){
+      const c=1+Math.floor(rand()*17),r=1+Math.floor(rand()*11);
+      if(g[r][c]!=='.')continue;
+      // 冰砖前面（四方向至少两个）有空位
+      const nb=[[0,-1],[0,1],[-1,0],[1,0]].filter(([dc,dr])=>{
+        const nc=c+dc,nr=r+dr;return nc>=1&&nc<=17&&nr>=1&&nr<=11&&g[nr][nc]==='.';
+      });
+      if(nb.length<2)continue;
+      g[r][c]='B';ice++;
+    }
+    if(ice<iceCount)continue;
+    // 钥匙
     let keyPos=null;
     if(needKey){
-      const pool=wp.slice(1,-1).filter(p=>g[p.r][p.c]==='.');
-      if(!pool.length)continue;
-      keyPos=pool[Math.floor(pool.length/2)];
-      g[keyPos.r][keyPos.c]='K';
+      const ks=[];for(let r=1;r<12;r++)for(let c=1;c<18;c++)if(g[r][c]==='.')ks.push({c,r});
+      if(!ks.length)continue;
+      keyPos=ks[Math.floor(rand()*ks.length)];g[keyPos.r][keyPos.c]='K';
     }
-
-    g[1][1]='S';
-    if(!hasPortal)g[chest.r][chest.c]='C';
-
-    // 陷阱只放在"真实可达落点"上，保证摆了就会踩到
-    const land=collectLandings(g.map(r=>r.slice()),needKey);
-    const tPool=[];
-    for(const key of land){
-      const [cc,rr]=key.split(',').map(Number);
-      if(g[rr][cc]!=='.')continue;
-      if(cc===1&&rr===1)continue;
-      tPool.push({c:cc,r:rr});
+    // 陷阱放在可达落点
+    const land=new Set();
+    // 用简化落点：所有冰砖/墙相邻空格
+    const tp=[];
+    for(let r=1;r<12;r++)for(let c=1;c<18;c++){
+      if(g[r][c]!=='.')continue;
+      const nb=[[0,-1],[0,1],[-1,0],[1,0]].filter(([dc,dr])=>{
+        const nc=c+dc,nr=r+dr;return nc>=1&&nc<=17&&nr>=1&&nr<=11&&(g[nr][nc]==='#'||g[nr][nc]==='B'||nc===1||nc===17||nr===1||nr===11);
+      });
+      if(nb.length)tp.push({c,r});
     }
-    shuffle(tPool,rand);
+    shuffle(tp,rand);
     let placed=0;
-    for(const p of tPool){
-      if(placed>=trapCount)break;
-      g[p.r][p.c]='~'; placed++;
-    }
-    if(placed===0)continue;
+    for(const p of tp){if(placed>=trapCount)break;g[p.r][p.c]='~';placed++;}
 
     const grid=g.map(row=>row.join(''));
-    const par=solveLevel(grid.map(s=>s.split('')),needKey);
-    if(par<0||par<minPar)continue;
-    const wall=grid.map(s=>s.replace(/B/g,'#').split(''));
-    if(solveLevel(wall,needKey)>=0)continue;
-    if(hasPortal&&solveLevel(grid.map(s=>s.split('')),needKey,{disableTele:true})>=0)continue;
-
-    const score=par+iceSegs.size*2+placed;
+    const gg=grid.map(s=>s.split(''));
+    const res=solve(gg,needKey);
+    if(!res||res.d<4)continue;
+    // 冰砖参与解法
+    const noIce=solve(grid.map(s=>s.replace(/B/g,'.').split('')),needKey,{noIce:true});
+    if(noIce&&noIce.d<=res.d)continue;
+    // 传送必经
+    if(hasPortal){const nt=par(gg,needKey,{disableTele:true});if(nt>=0)continue;}
+    const score=res.d+res.breaks*2+placed;
     if(score>bestScore){
-      const breakCells=[];
-      for(let r=1;r<12;r++)for(let c=1;c<18;c++)if(g[r][c]==='B')breakCells.push({c,r,hp:2});
+      const breakCells=[];for(let r=1;r<12;r++)for(let c=1;c<18;c++)if(g[r][c]==='B')breakCells.push({c,r,hp:2});
       bestScore=score;
-      best={
-        name:NAMES[(n-1)%NAMES.length], needKey, par,
-        tip:`第 ${n} 关 · 破 ${breakCells.length} 冰${hasPortal?' · 穿传送门':''} · 避 ${placed} 陷阱`,
-        map:grid, breaks:breakCells, key:keyPos, chest,
-        portals:hasPortal?[{c:Ppos.c,r:Ppos.r,to:'Q'},{c:13,r:4,to:'P'}]:[]
-      };
+      best={name:NAMES[(n-1)%NAMES.length],needKey,par:res.d,
+        tip:`第 ${n} 关 · 撞碎 ${breakCells.length} 块冰（撞裂后要离开再回来）${hasPortal?' · 穿传送门':''} · 避 ${placed} 陷阱`,
+        map:grid,breaks:breakCells,key:keyPos,chest,portals:hasPortal?[{c:1,r:1,to:'Q'},{c:13,r:4,to:'P'}]:[]};
     }
-    if(score>=minPar+iceCount*2+trapCount)break;
+    if(res.d>=8&&res.breaks>=1)break;
   }
   return best;
 }
+
+
 /*LEVELS_END*/
 
 const TILE=40, COLS=19, ROWS=13, W=COLS*TILE, H=ROWS*TILE;
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const BEST_KEY='iceRunBest_v26';
+const BEST_KEY='iceRunBest_v27';
 let best={};
 try{ best=JSON.parse(localStorage.getItem(BEST_KEY)||'{}')||{}; }catch(e){ best={}; }
 function saveBest(){ try{ localStorage.setItem(BEST_KEY,JSON.stringify(best)); }catch(e){} }
@@ -372,7 +255,7 @@ function saveBest(){ try{ localStorage.setItem(BEST_KEY,JSON.stringify(best)); }
 const G={
   li:0, level:null, grid:[], player:{c:1,r:1}, px:1.5, py:1.5, moving:null,
   key:false, deaths:0, moves:0, time:0, score:0, lvlScore:{}, state:'menu',
-  last:0, tick:0, flash:0, toast:'', toastT:0
+  last:0, tick:0, flash:0, toast:'', toastT:0, lastCrack:null
 };
 
 function loadLevel(i){
@@ -382,7 +265,7 @@ function loadLevel(i){
   G.grid=raw.map.map(row=>row.split(''));
   G.breaks={}; raw.breaks.forEach(b=>G.breaks[`${b.c},${b.r}`]=b.hp);
   G.player={c:1,r:1}; G.px=1.5; G.py=1.5; G.moving=null;
-  G.key=false; G.deaths=0; G.moves=0; G.time=0; G.flash=0; G.toast=''; G.toastT=0;
+  G.key=false; G.deaths=0; G.moves=0; G.time=0; G.flash=0; G.toast=''; G.toastT=0; G.lastCrack=null;
   G.state='play'; syncTabs(); updateHUD(); hideOverlay();
 }
 
@@ -400,22 +283,24 @@ function advance(c,r,dc,dr){
   if(ch==='#'){ G.moving=null; return; }
   if(ch==='B'){
     const k=`${nc},${nr}`;
+    if(G.lastCrack===k){ toast('得先滑走，再回来撞'); G.moving=null; return; }
     G.breaks[k]=(G.breaks[k]||2)-1;
-    if(G.breaks[k]<=0){ G.grid[nr][nc]='.'; toast('冰块碎裂'); }
-    else toast('冰块裂了，再撞一次');
+    if(G.breaks[k]<=0){ G.grid[nr][nc]='.'; G.lastCrack=null; toast('冰块碎裂'); }
+    else { G.lastCrack=k; toast('冰块裂了 · 滑走再回来撞第 2 次'); }
     G.moving=null; return;
   }
   G.moving={fc:c,fr:r,tc:nc,tr:nr,t:0,dc,dr};
 }
 function arrive(c,r,dc,dr){
   G.player={c,r};
+  if(G.lastCrack && (c!==G.player.c || r!==G.player.r)) G.lastCrack=null;
   const ch=G.grid[r][c];
-  if(ch==='~'){ trap(); G.moving=null; return; }
+  if(ch==='~'){ G.lastCrack=null; trap(); G.moving=null; return; }
   if(ch==='P'||ch==='Q'){
     const other=ch==='P'?'Q':'P';
     for(let rr=1;rr<=11;rr++) for(let cc=1;cc<=17;cc++) if(G.grid[rr][cc]===other){
       G.player={c:cc,r:rr}; G.px=cc+.5; G.py=rr+.5;
-      G.moving=null; toast('传送！'); return;
+      G.lastCrack=null; G.moving=null; toast('传送！'); return;
     }
   }
   if(ch==='K'){ G.key=true; G.grid[r][c]='.'; toast('拿到钥匙'); }
@@ -561,7 +446,7 @@ const RULES=`<div class="rules">
   <b>陷阱</b>：退回起点、罚时 5 秒、扣分；不失败，但要重新规划路线。<br>
   <b>传送门</b>：蓝紫成对，踩到立即转移并停下；后期关卡宝箱被墙隔离，必须靠传送进入。
 
-<b>冰块</b>：撞第 1 次裂开、第 2 次碎裂消失，碎后才能滑过去；必经冰砖不撞碎就到不了宝箱。
+<b>冰块</b>：撞第 1 次裂开，<b>必须先滑走再回来</b>撞第 2 次才碎；原地连撞同一块冰无效。
 </div>`;
 function menu(){
   G.state='menu';
