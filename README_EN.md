@@ -125,10 +125,6 @@ After changing `index.html`:
 - To add one, update `LANGS`, `I18N`, each level's `tip` object, the `levelName()` / `levelTip()` mapping and the header button labels.
 - The choice is stored in `localStorage['iceRunLang']`; switching language does not reset the current level.
 
-## Contributing
-
-Issues and PRs are welcome. Before submitting, check that both README/changelog pairs are in sync, `index.html` matches `dist/index.html`, all 100 levels pass the check, and no local paths or credentials are included.
-
 ## Version
 
 Current version v2.8.1. Full changelog: [简体中文](CHANGELOG.md) · [English](CHANGELOG_EN.md).

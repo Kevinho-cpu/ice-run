@@ -125,10 +125,6 @@ NODE
 - 新增语言需同时改：`LANGS`、`I18N`、关卡 `tip` 对象、`levelName()` / `levelTip()` 映射，以及页头按钮文案。
 - 选择保存在 `localStorage['iceRunLang']`，切换语言不重置当前关卡。
 
-## 贡献
-
-欢迎提 Issue / PR。提交前请确认：中英 README / CHANGELOG 同步、`index.html` 与 `dist/index.html` 一致、100 关自检通过、无本机路径或凭据信息。
-
 ## 版本
 
 当前版本 v2.8.1。完整变更记录：[简体中文](CHANGELOG.md) · [English](CHANGELOG_EN.md)。
