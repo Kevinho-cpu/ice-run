@@ -1,6 +1,22 @@
 # 冰原闯关
 
+[English](README_EN.md) · 简体中文（当前）· 繁體可在游戏内切换
+
 100 关随机生成的冰面滑行解谜小游戏。单文件 HTML，零依赖，无需构建，直接用浏览器打开 `index.html` 即可游玩。
+
+## 截图
+
+### 简体中文
+
+![冰原闯关简体中文版](成品/screenshots/zh-CN.png)
+
+### 繁體中文
+
+![冰原闯关繁體中文版](成品/screenshots/zh-TW.png)
+
+### English
+
+![Ice Field Quest English version](成品/screenshots/en.png)
 
 ## 玩法
 
