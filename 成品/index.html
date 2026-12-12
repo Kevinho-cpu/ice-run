@@ -25,7 +25,7 @@ button{font:inherit;color:var(--ice-fg);background:var(--ice-panel);border:1px s
   border-radius:10px;padding:7px 11px;cursor:pointer;font-size:12px;transition:.12s;touch-action:manipulation}
 button:hover{background:#1b3a5c;border-color:var(--ice-cyan)}
 button:active{transform:scale(.96)}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px}
 .stat{background:var(--ice-panel);border:1px solid var(--ice-line);border-radius:12px;padding:7px 10px}
 .stat b{display:block;font-size:17px;font-variant-numeric:tabular-nums;line-height:1.25}
 .stat span{font-size:10px;color:var(--ice-dim)}
@@ -66,6 +66,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
     <div class="stat"><b id="sTime">0.0</b><span>用时 / 秒</span></div>
     <div class="stat"><b id="sKey">无</b><span>钥匙</span></div>
     <div class="stat"><b id="sDeath">0</b><span>失误</span></div>
+    <div class="stat"><b id="sMoves">0/0</b><span>步数 / 上限</span></div>
     <div class="stat"><b id="sScore">0</b><span>累计得分</span></div>
   </div>
 
@@ -76,7 +77,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
 
   <div class="controls">
     <div class="hint">
-      按一次方向键 = 一路滑行，撞到冰砖才停。<b>钥匙</b>→<b>宝箱</b>过关；冰砖撞两次碎；陷阱回起点+3 秒；传送门配对转移。
+      按一次方向键 = 一路滑行，撞到冰砖才停。<b>钥匙</b>→<b>宝箱</b>过关；<b>步数用尽即失败</b>；冰砖撞两次碎；陷阱回起点+3 秒；传送门配对转移。
     </div>
     <div class="dpad">
       <button class="up" data-k="up">↑</button>
@@ -123,6 +124,7 @@ function makeLevel(n){
   const usePortal = n>=6;
   const targetMoves = Math.min(4+Math.floor(n*.3),22);
   const segs = Math.min(7+Math.floor(n/4),24);
+  const moveSlack = Math.max(2,8-Math.floor(n/15));
   const minWaypoints = needKey?3:2;
   let best=null, bestMoves=-1;
 
@@ -206,13 +208,14 @@ function makeLevel(n){
 
     const mv=minMovesLevel(g,needKey);
     if(mv<0) continue;
-    const tipBase=`第 ${n} 关 · 参考 ${mv} 步 · ${needKey?'需先取钥匙 · ':''}`;
+    const tipBase=`第 ${n} 关 · ${needKey?'需先取钥匙 · ':''}`;
     if(mv>bestMoves){
       bestMoves=mv;
-      best={name:NAMES[(n-1)%NAMES.length],needKey,tip:tipBase+'冰砖撞两次碎',
+      best={name:NAMES[(n-1)%NAMES.length],needKey,
+        tip:tipBase+`参考 ${mv} 步 · 限 ${mv+moveSlack} 步 · 冰砖撞两次碎`,
         map:g.map(row=>row.join('')),
         breaks:g.flatMap((row,rr)=>row.map((ch,cc)=>ch==='B'?{c:cc,r:rr,hp:2}:null)).filter(Boolean),
-        key:keyPos,chest,portals:[],par:mv};
+        key:keyPos,chest,portals:[],par:mv,maxMoves:mv+moveSlack};
     }
     if(mv<targetMoves) continue;
 
@@ -229,17 +232,18 @@ function makeLevel(n){
     const par=minMovesLevel(g,needKey);
     return {
       name:NAMES[(n-1)%NAMES.length], needKey,
-      tip:tipBase+(hasPortal?'含传送门 · ':'')+'冰砖撞两次碎',
+      tip:tipBase+(hasPortal?'含传送门 · ':'')+`参考 ${par} 步 · 限 ${par+moveSlack} 步 · 冰砖撞两次碎`,
       map:g.map(row=>row.join('')),
       breaks:g.flatMap((row,rr)=>row.map((ch,cc)=>ch==='B'?{c:cc,r:rr,hp:2}:null)).filter(Boolean),
-      key:keyPos, chest, portals:free.filter(p=>g[p.r][p.c]==='P'||g[p.r][p.c]==='Q'), par
+      key:keyPos, chest, portals:free.filter(p=>g[p.r][p.c]==='P'||g[p.r][p.c]==='Q'), par,
+      maxMoves:par+moveSlack
     };
   }
   if(best) return best;
   // 理论上不会走到：兜底直路
   const g=buildGrid(); g[1][1]='S'; g[1][17]='C';
-  return {name:'初雪平原',needKey:false,tip:`第 ${n} 关`,map:g.map(row=>row.join('')),
-    breaks:[],key:null,chest:{c:17,r:1},portals:[],par:1};
+  return {name:'初雪平原',needKey:false,tip:`第 ${n} 关 · 限 1 步`,map:g.map(row=>row.join('')),
+    breaks:[],key:null,chest:{c:17,r:1},portals:[],par:1,maxMoves:1};
 }
 
 /* 保守求解器：把冰砖/陷阱当墙，验证「钥匙→宝箱」必有滑行解 */
@@ -275,14 +279,14 @@ function solveLevel(g,needKey){ return minMovesLevel(g,needKey)>=0; }
 const TILE=40, COLS=19, ROWS=13, W=COLS*TILE, H=ROWS*TILE;
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const BEST_KEY='iceRunBest_v21';
+const BEST_KEY='iceRunBest_v22';
 let best={};
 try{ best=JSON.parse(localStorage.getItem(BEST_KEY)||'{}')||{}; }catch(e){ best={}; }
 function saveBest(){ try{ localStorage.setItem(BEST_KEY,JSON.stringify(best)); }catch(e){} }
 
 const G={
   li:0, level:null, grid:[], player:{c:1,r:1}, px:1.5, py:1.5, moving:null,
-  key:false, deaths:0, time:0, score:0, lvlScore:{}, state:'menu',
+  key:false, deaths:0, moves:0, time:0, score:0, lvlScore:{}, state:'menu',
   last:0, tick:0, flash:0, toast:'', toastT:0
 };
 
@@ -293,7 +297,7 @@ function loadLevel(i){
   G.grid=raw.map.map(row=>row.split(''));
   G.breaks={}; raw.breaks.forEach(b=>G.breaks[`${b.c},${b.r}`]=b.hp);
   G.player={c:1,r:1}; G.px=1.5; G.py=1.5; G.moving=null;
-  G.key=false; G.deaths=0; G.time=0; G.flash=0; G.toast=''; G.toastT=0;
+  G.key=false; G.deaths=0; G.moves=0; G.time=0; G.flash=0; G.toast=''; G.toastT=0;
   G.state='play'; syncTabs(); updateHUD(); hideOverlay();
 }
 
@@ -301,7 +305,9 @@ function dirVec(d){ return DIRS[d]; }
 function slide(d){
   if(G.state!=='play'||G.moving) return;
   const [dc,dr]=dirVec(d);
+  G.moves++;
   advance(G.player.c,G.player.r,dc,dr);
+  if(G.state==='play'&&!G.moving&&G.moves>=G.level.maxMoves) failLevel();
 }
 function advance(c,r,dc,dr){
   const nc=c+dc,nr=r+dr;
@@ -353,11 +359,20 @@ function clearLevel(){
   const last=G.li===LEVEL_COUNT-1;
   showOverlay(`<h2>${last?'🏆 全部通关':'🎉 宝箱开启'}</h2><p>第 ${G.li+1}/${LEVEL_COUNT} 关 · ${G.level.name}</p>
     <div class="big">${raw} 分</div>
-    <p>用时 ${G.time.toFixed(1)} 秒 · 失误 ${G.deaths} 次</p>
+    <p>用时 ${G.time.toFixed(1)} 秒 · 步数 ${G.moves}/${G.level.maxMoves} · 失误 ${G.deaths} 次</p>
     <p>${isRec?'★ 新纪录！':(prev?'本关最佳 '+prev.time.toFixed(1)+' 秒':'')} · 累计 ${G.score} 分</p>
     ${last?'<button id="ovAgain">再来一轮</button>':`<button id="ovNext">下一关 →</button><button id="ovRetry">重玩本关</button>`}`);
   if(last) $('ovAgain').onclick=()=>{ G.lvlScore={}; G.score=0; loadLevel(0); };
   else{ $('ovNext').onclick=()=>loadLevel(G.li+1); $('ovRetry').onclick=()=>{ G.lvlScore[G.li]=0; G.score=Object.values(G.lvlScore).reduce((a,b)=>a+b,0); loadLevel(G.li); }; }
+}
+function failLevel(){
+  G.state='fail'; G.flash=.6; updateHUD();
+  showOverlay(`<h2>💥 步数用尽</h2><p>第 ${G.li+1} 关 · ${G.level.name}</p>
+    <div class="big">${G.moves} / ${G.level.maxMoves} 步</div>
+    <p>参考最短 ${G.level.par} 步。陷阱和撞冰砖都会耗步，重新规划路线再试。</p>
+    <button id="ovRetry">重开本关</button><button id="ovPrev">上一关</button>`);
+  $('ovRetry').onclick=resetLevel;
+  $('ovPrev').onclick=()=>switchLevel(G.li-1);
 }
 
 function step(dt){
@@ -372,6 +387,7 @@ function step(dt){
     if(m.t>=1){
       G.px=m.tc+.5; G.py=m.tr+.5;
       G.moving=null; arrive(m.tc,m.tr,m.dc,m.dr);
+      if(G.state==='play'&&!G.moving&&G.moves>=G.level.maxMoves) failLevel();
     }else{
       G.px=(m.fc+.5)+(m.tc-m.fc)*m.t;
       G.py=(m.fr+.5)+(m.tr-m.fr)*m.t;
@@ -459,6 +475,8 @@ function updateHUD(){
   $('sKey').textContent=G.key?'已取得':'无';
   $('sKey').style.color=G.key?'var(--ice-gold)':'';
   $('sDeath').textContent=G.deaths;
+  $('sMoves').textContent=`${G.moves}/${G.level?G.level.maxMoves:0}`;
+  $('sMoves').style.color=G.level&&G.moves>=G.level.maxMoves-2?'var(--ice-red)':'';
   $('sScore').textContent=G.score;
 }
 function loop(ts){ const dt=Math.min(.033,(ts-G.last)/1000||0); G.last=ts; step(dt); render(); requestAnimationFrame(loop); }
@@ -466,7 +484,8 @@ function loop(ts){ const dt=Math.min(.033,(ts-G.last)/1000||0); G.last=ts; step(
 function showOverlay(html){ $('card').innerHTML=html; $('overlay').classList.remove('hidden'); }
 function hideOverlay(){ $('overlay').classList.add('hidden'); }
 const RULES=`<div class="rules">
-  <b>移动</b>：按一次方向键滑行，撞到冰砖/边界才停。<br>
+  <b>移动</b>：按一次方向键滑行，撞到冰砖/边界才停；每次按键都算 1 步。<br>
+  <b>步数上限</b>：每关有步数限制，用尽仍未开箱即失败，可重开本关。<br>
   <b>宝箱</b>：走到宝箱即通关；标「需钥匙」的关卡要先拿钥匙。<br>
   <b>冰块</b>：撞第 1 次裂开，第 2 次碎裂消失，每次都会被挡住。<br>
   <b>陷阱</b>：回到起点、钥匙掉落，计时 +3 秒。<br>
