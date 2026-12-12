@@ -46,4 +46,4 @@ Open `index.html` in a browser, or serve this directory with any static web serv
 
 ## Version
 
-Current version v2.8.1. Full changelog: [CHANGELOG.md](CHANGELOG.md).
+Current version v2.8.1. Full changelog: [简体中文](CHANGELOG.md) · [English](CHANGELOG_EN.md).
