@@ -8,15 +8,15 @@
 
 ### 简体中文
 
-![冰原闯关简体中文版](成品/screenshots/zh-CN.png)
+![冰原闯关简体中文版](screenshots/zh-CN.png)
 
 ### 繁體中文
 
-![冰原闯关繁體中文版](成品/screenshots/zh-TW.png)
+![冰原闯关繁體中文版](screenshots/zh-TW.png)
 
 ### English
 
-![Ice Field Quest English version](成品/screenshots/en.png)
+![Ice Field Quest English version](screenshots/en.png)
 
 ## 玩法
 
@@ -46,4 +46,4 @@
 
 ## 版本
 
-当前版本 v2.8.1。完整变更记录见 [版本记录.md](版本记录.md)。
+当前版本 v2.8.1。完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。

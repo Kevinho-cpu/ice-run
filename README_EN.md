@@ -8,15 +8,15 @@ A sliding ice-puzzle game with 100 randomly generated levels. Single-file HTML, 
 
 ### English
 
-![Ice Field Quest English version](成品/screenshots/en.png)
+![Ice Field Quest English version](screenshots/en.png)
 
 ### 简体中文
 
-![Ice Field Quest Simplified Chinese](成品/screenshots/zh-CN.png)
+![Ice Field Quest Simplified Chinese](screenshots/zh-CN.png)
 
 ### 繁體中文
 
-![Ice Field Quest Traditional Chinese](成品/screenshots/zh-TW.png)
+![Ice Field Quest Traditional Chinese](screenshots/zh-TW.png)
 
 ## How to Play
 
@@ -46,4 +46,4 @@ Open `index.html` in a browser, or serve this directory with any static web serv
 
 ## Version
 
-Current version v2.8.1. Full changelog: [版本记录.md](版本记录.md).
+Current version v2.8.1. Full changelog: [CHANGELOG.md](CHANGELOG.md).

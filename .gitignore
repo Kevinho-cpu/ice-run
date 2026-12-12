@@ -1,5 +1,5 @@
 .DS_Store
 ._*
 *.tmp
-草稿/*
-!草稿/.gitkeep
+drafts/*
+!drafts/.gitkeep
