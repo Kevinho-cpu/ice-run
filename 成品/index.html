@@ -49,6 +49,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
 .dpad .up{grid-column:2;grid-row:1}.dpad .left{grid-column:1;grid-row:2}
 .dpad .right{grid-column:3;grid-row:2}.dpad .down{grid-column:2;grid-row:3}
 .dpad .mid{grid-column:2;grid-row:2;visibility:hidden}
+.bar .bar{gap:4px}button.lang{font-size:11px;padding:5px 8px}button.lang.on{border-color:var(--ice-cyan);color:var(--ice-cyan)}
 @media(max-width:560px){h1{font-size:18px}.stat b{font-size:15px}.dpad{grid-template-columns:repeat(3,42px);grid-template-rows:repeat(3,42px)}}
 </style>
 </head>
@@ -56,18 +57,18 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
 <div class="wrap">
   <header>
     <div>
-      <h1>❄ 冰原闯关</h1>
-      <div class="sub">100 关随机冰原 · 破冰须离开再回来 · 陷阱 / 传送布局 · v2.7</div>
+      <h1 data-i18n="title">❄ 冰原闯关</h1>
+      <div class="sub" data-i18n="sub">100 关随机冰原 · 破冰须离开再回来 · 陷阱 / 传送布局 · v2.8</div>
     </div>
-    <div class="bar" id="levelTabs"></div>
+    <div class="bar"><span class="bar" id="langBar"></span><span class="bar" id="levelTabs"></span></div>
   </header>
 
   <div class="stats">
-    <div class="stat"><b id="sTime">0.0</b><span>用时 / 秒</span></div>
-    <div class="stat"><b id="sKey">无</b><span>钥匙</span></div>
-    <div class="stat"><b id="sDeath">0</b><span>踩陷阱</span></div>
-    <div class="stat"><b id="sMoves">0</b><span>步数</span></div>
-    <div class="stat"><b id="sScore">0</b><span>累计得分</span></div>
+    <div class="stat"><b id="sTime">0.0</b><span data-i18n="sTime">用时 / 秒</span></div>
+    <div class="stat"><b id="sKey">无</b><span data-i18n="sKey">钥匙</span></div>
+    <div class="stat"><b id="sDeath">0</b><span data-i18n="sDeath">踩陷阱</span></div>
+    <div class="stat"><b id="sMoves">0</b><span data-i18n="sMoves">步数</span></div>
+    <div class="stat"><b id="sScore">0</b><span data-i18n="sScore">累计得分</span></div>
   </div>
 
   <div class="stage">
@@ -76,9 +77,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
   </div>
 
   <div class="controls">
-    <div class="hint">
-      方向键 = 滑行至障碍停下；<b>冰块撞第 1 次裂开，必须先滑走再回来撞第 2 次才碎</b>。原地连撞无效。陷阱退回起点 +5 秒；传送门是到达宝箱的唯一通路。
-    </div>
+    <div class="hint" id="hint"></div>
     <div class="dpad">
       <button class="up" data-k="up">↑</button>
       <button class="left" data-k="left">←</button>
@@ -88,9 +87,9 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
     </div>
   </div>
   <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
-    <button id="btnRestart">↻ 重开本关</button>
-    <button id="btnPause">⏸ 暂停</button>
-    <button id="btnRules">? 规则说明</button>
+    <button id="btnRestart" data-i18n="restart">↻ 重开本关</button>
+    <button id="btnPause" data-i18n="pause">⏸ 暂停</button>
+    <button id="btnRules" data-i18n="rules">? 规则说明</button>
   </div>
 </div>
 
@@ -98,6 +97,8 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
 /*LEVELS_START*/
 const LEVEL_COUNT=100;
 const NAMES=["初雪平原","冰裂谷","霜风峡","雪松林","蓝冰湖","碎冰滩","寒潮岭","极光原","白雾沼","玄冰城"];
+const NAMES_TW=["初雪平原","冰裂谷","霜風峽","雪松林","藍冰湖","碎冰灘","寒潮嶺","極光原","白霧沼","玄冰城"];
+const NAMES_EN=["First Snow","Ice Rift","Frost Gorge","Pinewood","Blue Ice Lake","Shattered Ice","Cold Ridge","Aurora Plain","White Mist","Dark Ice City"];
 const DIRS={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 function buildGrid(){return Array.from({length:13},(_,r)=>Array.from({length:19},(_,c)=>(r===0||c===0||r===12||c===18)?'#':'.'));}
@@ -232,8 +233,10 @@ function makeLevel(n){
     if(score>bestScore){
       const breakCells=[];for(let r=1;r<12;r++)for(let c=1;c<18;c++)if(g[r][c]==='B')breakCells.push({c,r,hp:2});
       bestScore=score;
-      best={name:NAMES[(n-1)%NAMES.length],needKey,par:res.d,
-        tip:`第 ${n} 关 · 撞碎 ${breakCells.length} 块冰（撞裂后要离开再回来）${hasPortal?' · 穿传送门':''} · 避 ${placed} 陷阱`,
+      best={nameIdx:(n-1)%NAMES.length,needKey,par:res.d,
+        tip:{'zh-CN':`第 ${n} 关 · 撞碎 ${breakCells.length} 块冰（撞裂后要离开再回来）${hasPortal?' · 穿传送门':''} · 避 ${placed} 陷阱`,
+             'zh-TW':`第 ${n} 關 · 撞碎 ${breakCells.length} 塊冰（撞裂後要離開再回來）${hasPortal?' · 穿傳送門':''} · 避 ${placed} 陷阱`,
+             'en':`Level ${n} · break ${breakCells.length} ice (crack, move away, return)${hasPortal?' · use portal':''} · avoid ${placed} traps`},
         map:grid,breaks:breakCells,key:keyPos,chest,portals:hasPortal?[{c:1,r:1,to:'Q'},{c:13,r:4,to:'P'}]:[]};
     }
     if(res.d>=8&&res.breaks>=1)break;
@@ -251,6 +254,115 @@ const BEST_KEY='iceRunBest_v27';
 let best={};
 try{ best=JSON.parse(localStorage.getItem(BEST_KEY)||'{}')||{}; }catch(e){ best={}; }
 function saveBest(){ try{ localStorage.setItem(BEST_KEY,JSON.stringify(best)); }catch(e){} }
+
+/*I18N_START*/
+const LANGS=[['zh-CN','简体'],['zh-TW','繁體'],['en','EN']];
+let lang='zh-CN';
+try{ lang=localStorage.getItem('iceRunLang')||'zh-CN'; }catch(e){}
+if(!['zh-CN','zh-TW','en'].includes(lang))lang='zh-CN';
+const I18N={
+ 'zh-CN':{
+  docTitle:'冰原闯关',title:'❄ 冰原闯关',
+  sub:'100 关随机冰原 · 破冰须离开再回来 · 陷阱 / 传送布局 · v2.8',
+  sTime:'用时 / 秒',sKey:'钥匙',sDeath:'踩陷阱',sMoves:'步数',sScore:'累计得分',
+  none:'无',got:'已取得',
+  hint:'方向键 = 滑行至障碍停下；<b>冰块撞第 1 次裂开，必须先滑走再回来撞第 2 次才碎</b>。原地连撞无效。陷阱退回起点 +5 秒；传送门是到达宝箱的唯一通路。',
+  restart:'↻ 重开本关',pause:'⏸ 暂停',rules:'? 规则说明',pauseTitle:'⏸ 暂停',resume:'继续',
+  start:'开始闯关',next:'下一关 →',retry:'重玩本关',again:'再来一轮',go:'跳转',
+  ruleMove:'<b>移动</b>：按一次方向键滑行，撞到冰砖/边界才停；每次按键都算 1 步。',
+  ruleNoLimit:'<b>无步数限制</b>：随便走多少步都行；难点在冰砖、陷阱、传送门的摆放。',
+  ruleChest:'<b>宝箱</b>：走到宝箱即通关；标「需钥匙」的关卡要先拿钥匙。',
+  ruleTrap:'<b>陷阱</b>：退回起点、罚时 5 秒、扣分；不失败，但要重新规划路线。',
+  rulePortal:'<b>传送门</b>：蓝紫成对，踩到立即转移并停下；后期关卡宝箱被墙隔离，必须靠传送进入。',
+  ruleIce:'<b>冰块</b>：撞第 1 次裂开，<b>必须先滑走再回来</b>撞第 2 次才碎；原地连撞同一块冰无效。',
+  toastNoop:'得先滑走，再回来撞',toastCrack:'冰块裂了 · 滑走再回来撞第 2 次',toastBreak:'冰块碎裂',
+  toastTele:'传送！',toastKey:'拿到钥匙',toastLocked:'宝箱锁着，先找钥匙',toastTrap:'踩到陷阱：退回起点 +5 秒',
+  clearAll:'🏆 全部通关',clearOne:'🎉 宝箱开启',points:'分',
+  secUsed:'用时 {1} 秒 · 步数 {2} · 踩陷阱 {3} 次',record:'★ 新纪录！',
+  bestLine:'本关最佳 {1} 秒',total:'累计 {1} 分',menuBest:'本关最佳：{1} 秒 / {2} 分',
+  lvTag:'第 {1}/{2} 关 · {3}',needKey:' · 需钥匙'
+ },
+ 'zh-TW':{
+  docTitle:'冰原闖關',title:'❄ 冰原闖關',
+  sub:'100 關隨機冰原 · 破冰須離開再回來 · 陷阱 / 傳送布局 · v2.8',
+  sTime:'用時 / 秒',sKey:'鑰匙',sDeath:'踩陷阱',sMoves:'步數',sScore:'累計得分',
+  none:'無',got:'已取得',
+  hint:'方向鍵 = 滑行至障礙停下；<b>冰塊撞第 1 次裂開，必須先滑走再回來撞第 2 次才碎</b>。原地連撞無效。陷阱退回起點 +5 秒；傳送門是到達寶箱的唯一通路。',
+  restart:'↻ 重開本關',pause:'⏸ 暫停',rules:'? 規則說明',pauseTitle:'⏸ 暫停',resume:'繼續',
+  start:'開始闖關',next:'下一關 →',retry:'重玩本關',again:'再來一輪',go:'跳轉',
+  ruleMove:'<b>移動</b>：按一次方向鍵滑行，撞到冰磚/邊界才停；每次按鍵都算 1 步。',
+  ruleNoLimit:'<b>無步數限制</b>：隨便走多少步都行；難點在冰磚、陷阱、傳送門的擺放。',
+  ruleChest:'<b>寶箱</b>：走到寶箱即通關；標「需鑰匙」的關卡要先拿鑰匙。',
+  ruleTrap:'<b>陷阱</b>：退回起點、罰時 5 秒、扣分；不失敗，但要重新規劃路線。',
+  rulePortal:'<b>傳送門</b>：藍紫成對，踩到立即轉移並停下；後期關卡寶箱被牆隔離，必須靠傳送進入。',
+  ruleIce:'<b>冰塊</b>：撞第 1 次裂開，<b>必須先滑走再回來</b>撞第 2 次才碎；原地連撞同一塊冰無效。',
+  toastNoop:'得先滑走，再回來撞',toastCrack:'冰塊裂了 · 滑走再回來撞第 2 次',toastBreak:'冰塊碎裂',
+  toastTele:'傳送！',toastKey:'拿到鑰匙',toastLocked:'寶箱鎖著，先找鑰匙',toastTrap:'踩到陷阱：退回起點 +5 秒',
+  clearAll:'🏆 全部通關',clearOne:'🎉 寶箱開啟',points:'分',
+  secUsed:'用時 {1} 秒 · 步數 {2} · 踩陷阱 {3} 次',record:'★ 新紀錄！',
+  bestLine:'本關最佳 {1} 秒',total:'累計 {1} 分',menuBest:'本關最佳：{1} 秒 / {2} 分',
+  lvTag:'第 {1}/{2} 關 · {3}',needKey:' · 需鑰匙'
+ },
+ 'en':{
+  docTitle:'Ice Field Quest',title:'❄ Ice Field Quest',
+  sub:'100 random levels · crack ice, move away, return · traps & portals · v2.8',
+  sTime:'Time / s',sKey:'Key',sDeath:'Traps',sMoves:'Moves',sScore:'Total score',
+  none:'None',got:'Obtained',
+  hint:'Arrow keys = slide until you hit an obstacle; <b>crack the ice, move away, then return to shatter it</b>. Hitting the same ice twice in place does nothing. A trap sends you back to start (+5s); portals are the only way to the chest in later levels.',
+  restart:'↻ Restart',pause:'⏸ Pause',rules:'? Rules',pauseTitle:'⏸ Paused',resume:'Resume',
+  start:'Start level',next:'Next level →',retry:'Replay',again:'Play again',go:'Go',
+  ruleMove:'<b>Move</b>: one arrow key = slide until you hit ice/wall; each press counts as one move.',
+  ruleNoLimit:'<b>No move limit</b>: walk as much as you like; difficulty comes from ice, traps and portals.',
+  ruleChest:'<b>Chest</b>: reach it to clear the level; some levels need the key first.',
+  ruleTrap:'<b>Trap</b>: back to start, +5s penalty and score loss; never game over, just replan.',
+  rulePortal:'<b>Portals</b>: blue and violet pair; stepping on one teleports and stops you. Later chests are walled off — portals are mandatory.',
+  ruleIce:'<b>Ice</b>: first hit cracks it, <b>slide away and come back</b> for the second hit to shatter it. Hitting the same ice in place is ignored.',
+  toastNoop:'Move away, then come back',toastCrack:'Ice cracked · move away and return',toastBreak:'Ice shattered',
+  toastTele:'Teleported!',toastKey:'Key obtained',toastLocked:'Chest is locked — find the key',toastTrap:'Trap! Back to start, +5 seconds',
+  clearAll:'🏆 All levels cleared',clearOne:'🎉 Chest opened',points:'pts',
+  secUsed:'{1}s · {2} moves · {3} traps hit',record:'★ New record!',
+  bestLine:'Best: {1}s',total:'Total: {1}',menuBest:'Best: {1}s / {2} pts',
+  lvTag:'Level {1}/{2} · {3}',needKey:' · key required'
+ }
+};
+function t(k,...a){
+  let s=(I18N[lang]||I18N['zh-CN'])[k];
+  if(s===undefined)s=I18N['zh-CN'][k]||k;
+  a.forEach((v,i)=>{ s=s.split('{'+String(i+1)+'}').join(v); });
+  return s;
+}
+function levelName(lv){
+  const arr=lang==='zh-TW'?NAMES_TW:lang==='en'?NAMES_EN:NAMES;
+  return lv?arr[(lv.nameIdx||0)%arr.length]:'';
+}
+function levelTip(lv){ return lv&&lv.tip?(lv.tip[lang]||lv.tip['zh-CN']||''):''; }
+function RULES(){
+  return `<div class="rules">
+  ${t('ruleMove')}<br>${t('ruleNoLimit')}<br>${t('ruleChest')}<br>${t('ruleTrap')}<br>${t('rulePortal')}<br>
+  ${t('ruleIce')}
+</div>`;
+}
+function applyLang(){
+  document.documentElement.lang=lang;
+  document.title=t('docTitle');
+  document.querySelectorAll('[data-i18n]').forEach(el=>{ el.textContent=t(el.dataset.i18n); });
+  const hint=$('hint'); if(hint)hint.innerHTML=t('hint');
+  const bar=$('langBar');
+  bar.innerHTML=LANGS.map(([code,label])=>`<button class="lang${code===lang?' on':''}" data-lang="${code}">${label}</button>`).join('');
+  bar.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    lang=b.dataset.lang;
+    try{ localStorage.setItem('iceRunLang',lang); }catch(e){}
+    applyLang();
+  });
+  renderTabs(); syncTabs(); updateHUD(); refreshOverlay();
+}
+function refreshOverlay(){
+  if($('overlay').classList.contains('hidden'))return;
+  if(G.state==='menu')showMenuOverlay();
+  else if(G.state==='pause')showPauseOverlay();
+  else if(G.state==='clear'&&G.clearInfo)showClearOverlay();
+}
+/*I18N_END*/
 
 const G={
   li:0, level:null, grid:[], player:{c:1,r:1}, px:1.5, py:1.5, moving:null,
@@ -283,10 +395,10 @@ function advance(c,r,dc,dr){
   if(ch==='#'){ G.moving=null; return; }
   if(ch==='B'){
     const k=`${nc},${nr}`;
-    if(G.lastCrack===k){ toast('得先滑走，再回来撞'); G.moving=null; return; }
+    if(G.lastCrack===k){ toast(t('toastNoop')); G.moving=null; return; }
     G.breaks[k]=(G.breaks[k]||2)-1;
-    if(G.breaks[k]<=0){ G.grid[nr][nc]='.'; G.lastCrack=null; toast('冰块碎裂'); }
-    else { G.lastCrack=k; toast('冰块裂了 · 滑走再回来撞第 2 次'); }
+    if(G.breaks[k]<=0){ G.grid[nr][nc]='.'; G.lastCrack=null; toast(t('toastBreak')); }
+    else { G.lastCrack=k; toast(t('toastCrack')); }
     G.moving=null; return;
   }
   G.moving={fc:c,fr:r,tc:nc,tr:nr,t:0,dc,dr};
@@ -300,12 +412,12 @@ function arrive(c,r,dc,dr){
     const other=ch==='P'?'Q':'P';
     for(let rr=1;rr<=11;rr++) for(let cc=1;cc<=17;cc++) if(G.grid[rr][cc]===other){
       G.player={c:cc,r:rr}; G.px=cc+.5; G.py=rr+.5;
-      G.lastCrack=null; G.moving=null; toast('传送！'); return;
+      G.lastCrack=null; G.moving=null; toast(t('toastTele')); return;
     }
   }
-  if(ch==='K'){ G.key=true; G.grid[r][c]='.'; toast('拿到钥匙'); }
+  if(ch==='K'){ G.key=true; G.grid[r][c]='.'; toast(t('toastKey')); }
   if(ch==='C'){
-    if(G.level.needKey&&!G.key){ toast('宝箱锁着，先找钥匙'); G.moving=null; return; }
+    if(G.level.needKey&&!G.key){ toast(t('toastLocked')); G.moving=null; return; }
     clearLevel(); G.moving=null; return;
   }
   advance(c,r,dc,dr);
@@ -314,7 +426,7 @@ function trap(){
   G.deaths++;
   G.time+=5;
   G.player={c:1,r:1}; G.px=1.5; G.py=1.5; G.moving=null;
-  toast('踩到陷阱：退回起点 +5 秒');
+  toast(t('toastTrap'));
 }
 function toast(msg){ G.toast=msg; G.toastT=1.8; }
 function clearLevel(){
@@ -324,12 +436,16 @@ function clearLevel(){
   G.lvlScore[G.li]=Math.max(G.lvlScore[G.li]||0,raw);
   G.score=Object.values(G.lvlScore).reduce((a,b)=>a+b,0);
   G.state='clear'; updateHUD();
-  const last=G.li===LEVEL_COUNT-1;
-  showOverlay(`<h2>${last?'🏆 全部通关':'🎉 宝箱开启'}</h2><p>第 ${G.li+1}/${LEVEL_COUNT} 关 · ${G.level.name}</p>
-    <div class="big">${raw} 分</div>
-    <p>用时 ${G.time.toFixed(1)} 秒 · 步数 ${G.moves} · 踩陷阱 ${G.deaths} 次</p>
-    <p>${isRec?'★ 新纪录！':(prev?'本关最佳 '+prev.time.toFixed(1)+' 秒':'')} · 累计 ${G.score} 分</p>
-    ${last?'<button id="ovAgain">再来一轮</button>':`<button id="ovNext">下一关 →</button><button id="ovRetry">重玩本关</button>`}`);
+  G.clearInfo={raw,isRec,prev};
+  G.state='clear'; updateHUD(); showClearOverlay();
+}
+function showClearOverlay(){
+  const {raw,isRec,prev}=G.clearInfo, last=G.li===LEVEL_COUNT-1;
+  showOverlay(`<h2>${last?t('clearAll'):t('clearOne')}</h2><p>${t('lvTag',G.li+1,LEVEL_COUNT,levelName(G.level))}</p>
+    <div class="big">${raw} ${t('points')}</div>
+    <p>${t('secUsed',G.time.toFixed(1),G.moves,G.deaths)}</p>
+    <p>${isRec?t('record'):(prev?t('bestLine',prev.time.toFixed(1)):'')} · ${t('total',G.score)}</p>
+    ${last?`<button id="ovAgain">${t('again')}</button>`:`<button id="ovNext">${t('next')}</button><button id="ovRetry">${t('retry')}</button>`}`);
   if(last) $('ovAgain').onclick=()=>{ G.lvlScore={}; G.score=0; loadLevel(0); };
   else{ $('ovNext').onclick=()=>loadLevel(G.li+1); $('ovRetry').onclick=()=>{ G.lvlScore[G.li]=0; G.score=Object.values(G.lvlScore).reduce((a,b)=>a+b,0); loadLevel(G.li); }; }
 }
@@ -361,6 +477,69 @@ function drawBackground(t){
   ctx.strokeStyle='rgba(255,255,255,.28)'; ctx.lineWidth=1;
   for(let i=-H;i<W;i+=56){ ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i+H,H); ctx.stroke(); }
 }
+function drawIce(x,y,hp){
+  ctx.save(); ctx.translate(x,y);
+  const halo=ctx.createRadialGradient(20,20,5,20,20,21);
+  halo.addColorStop(0,'rgba(120,230,255,.42)'); halo.addColorStop(1,'rgba(120,230,255,0)');
+  ctx.fillStyle=halo; ctx.fillRect(0,0,TILE,TILE);
+  ctx.fillStyle='rgba(22,72,104,.25)'; rr(4,6,TILE-8,TILE-8,5); ctx.fill();
+  const body=[[3,10],[9,3],[30,2],[38,8],[37,30],[31,38],[8,37],[2,30]];
+  ctx.beginPath(); body.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath();
+  const g=ctx.createLinearGradient(2,2,38,38);
+  g.addColorStop(0,'rgba(246,253,255,.98)'); g.addColorStop(.42,'rgba(166,228,248,.96)'); g.addColorStop(1,'rgba(86,163,203,.97)');
+  ctx.fillStyle=g; ctx.fill();
+  ctx.strokeStyle='rgba(70,170,215,.9)'; ctx.lineWidth=1.6; ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.6)'; ctx.lineWidth=1; ctx.beginPath();
+  ctx.moveTo(9,3); ctx.lineTo(15,17); ctx.lineTo(3,10);
+  ctx.moveTo(15,17); ctx.lineTo(30,2);
+  ctx.moveTo(15,17); ctx.lineTo(24,28); ctx.lineTo(37,30);
+  ctx.moveTo(24,28); ctx.lineTo(8,37); ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,.62)'; ctx.beginPath();
+  ctx.moveTo(9,4); ctx.lineTo(27,4); ctx.lineTo(20,11); ctx.lineTo(12,10); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.5)';
+  [[12,24,1.6],[28,20,1.2],[22,33,1]].forEach(b=>{ ctx.beginPath(); ctx.arc(b[0],b[1],b[2],0,7); ctx.fill(); });
+  ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=1.4; ctx.beginPath();
+  ctx.moveTo(3,28); ctx.lineTo(3,10); ctx.lineTo(9,3); ctx.stroke();
+  if(hp===1){
+    const crack=()=>{
+      ctx.beginPath();
+      ctx.moveTo(6,14); ctx.lineTo(14,18); ctx.lineTo(20,13); ctx.lineTo(27,20); ctx.lineTo(35,17);
+      ctx.moveTo(20,13); ctx.lineTo(22,7);
+      ctx.moveTo(20,13); ctx.lineTo(18,25); ctx.lineTo(25,34); ctx.stroke();
+    };
+    ctx.lineCap='round';
+    ctx.strokeStyle='rgba(50,104,140,.75)'; ctx.lineWidth=3.2; crack();
+    ctx.strokeStyle='rgba(255,255,255,.95)'; ctx.lineWidth=1.4; crack();
+    ctx.fillStyle='rgba(244,253,255,.95)'; ctx.beginPath();
+    ctx.moveTo(30,2); ctx.lineTo(38,8); ctx.lineTo(31,12); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawTrap(x,y,t){
+  ctx.save(); ctx.translate(x,y);
+  const pulse=.5+.5*Math.sin(t*3+x*.17);
+  const g=ctx.createRadialGradient(20,22,2,20,22,20);
+  g.addColorStop(0,`rgba(255,70,110,${(.45+.2*pulse).toFixed(3)})`); g.addColorStop(1,'rgba(255,70,110,0)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,TILE,TILE);
+  const pit=[[5,12],[11,5],[22,7],[31,4],[37,13],[34,27],[27,36],[14,34],[6,27]];
+  ctx.beginPath(); pit.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath();
+  ctx.fillStyle='#0d1c2c'; ctx.fill();
+  ctx.strokeStyle='rgba(200,238,255,.9)'; ctx.lineWidth=2.2; ctx.stroke();
+  [[9,26,6],[18,30,10],[28,27,8]].forEach(s=>{
+    ctx.fillStyle='#bfe9fb'; ctx.beginPath();
+    ctx.moveTo(s[0]-4,s[1]); ctx.lineTo(s[0],s[1]-s[2]); ctx.lineTo(s[0]+4,s[1]); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.8)'; ctx.beginPath();
+    ctx.moveTo(s[0],s[1]-s[2]); ctx.lineTo(s[0]+2,s[1]-2); ctx.lineTo(s[0],s[1]-3); ctx.closePath(); ctx.fill();
+  });
+  ctx.strokeStyle=`rgba(255,120,150,${(.6+.4*pulse).toFixed(3)})`; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(11,11); ctx.lineTo(20,16); ctx.lineTo(29,11); ctx.stroke();
+  // 黄色警告三角：让「危险」一眼可辨
+  ctx.fillStyle=`rgba(255,198,64,${(.85+.15*pulse).toFixed(3)})`;
+  ctx.beginPath(); ctx.moveTo(20,2); ctx.lineTo(31,21); ctx.lineTo(9,21); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='rgba(90,45,0,.9)'; ctx.lineWidth=1.2; ctx.stroke();
+  ctx.fillStyle='#4a2200'; ctx.font='bold 12px sans-serif'; ctx.textAlign='center'; ctx.fillText('!',20,19);
+  ctx.restore();
+}
 function drawTile(c,r,ch,t){
   const x=c*TILE,y=r*TILE;
   if(ch==='#'){
@@ -371,17 +550,9 @@ function drawTile(c,r,ch,t){
     ctx.strokeStyle='rgba(255,255,255,.9)'; ctx.lineWidth=1.5;
     ctx.beginPath(); ctx.moveTo(x+6,y+TILE-9); ctx.lineTo(x+6,y+7); ctx.lineTo(x+TILE-9,y+7); ctx.stroke();
   }else if(ch==='B'){
-    const hp=G.breaks[`${c},${r}`]||2;
-    const g=ctx.createLinearGradient(x,y,x+TILE,y+TILE);
-    g.addColorStop(0,'rgba(255,255,255,.95)'); g.addColorStop(1,'rgba(125,197,225,.95)');
-    ctx.fillStyle=g; rr(x+3,y+3,TILE-6,TILE-6,6); ctx.fill();
-    ctx.strokeStyle=hp===1?'#e8748a':'#6aa8c6'; ctx.lineWidth=hp===1?2.4:1.6;
-    ctx.beginPath(); ctx.moveTo(x+9,y+7); ctx.lineTo(x+18,y+19); ctx.lineTo(x+12,y+32); ctx.stroke();
-    if(hp===1){ ctx.beginPath(); ctx.moveTo(x+29,y+9); ctx.lineTo(x+20,y+22); ctx.stroke(); }
+    drawIce(x,y,G.breaks[`${c},${r}`]||2);
   }else if(ch==='~'){
-    ctx.fillStyle='#8f2f4a'; rr(x+2,y+2,TILE-4,TILE-4,8); ctx.fill();
-    ctx.strokeStyle='#ffb3c0'; ctx.lineWidth=2;
-    for(let i=0;i<3;i++){ ctx.beginPath(); ctx.moveTo(x+8+i*9,y+10); ctx.lineTo(x+13+i*9,y+29); ctx.stroke(); }
+    drawTrap(x,y,t);
   }else if(ch==='P'||ch==='Q'){
     const col=ch==='P'?'#6fe3ff':'#c79bff';
     ctx.save(); ctx.translate(x+20,y+20); ctx.rotate(t*1.5*(ch==='P'?1:-1));
@@ -418,18 +589,21 @@ function render(){
   for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) drawTile(c,r,G.grid[r][c],t);
   drawPlayer(t);
   if(G.flash>0){ ctx.fillStyle=`rgba(255,110,130,${G.flash*.5})`; ctx.fillRect(0,0,W,H); }
-  ctx.fillStyle='rgba(10,40,66,.78)'; rr(10,10,300,26,8); ctx.fill();
-  ctx.fillStyle='#eaf7ff'; ctx.font='bold 13px sans-serif'; ctx.textAlign='left';
-  ctx.fillText(`第 ${G.li+1}/${LEVEL_COUNT} 关 · ${G.level.name}${G.level.needKey?' · 需钥匙':''}`,20,28);
+  ctx.font='bold 13px sans-serif'; ctx.textAlign='left';
+  const tag=t('lvTag',G.li+1,LEVEL_COUNT,levelName(G.level))+(G.level.needKey?t('needKey'):'');
+  const tagW=Math.min(430,ctx.measureText(tag).width+22);
+  ctx.fillStyle='rgba(10,40,66,.78)'; rr(10,10,tagW,26,8); ctx.fill();
+  ctx.fillStyle='#eaf7ff'; ctx.fillText(tag,20,28);
   if(G.toastT>0){
     ctx.font='bold 15px sans-serif'; ctx.textAlign='center';
-    ctx.fillStyle='rgba(8,28,48,.85)'; rr(W/2-110,H-52,220,34,10); ctx.fill();
+    const tw=Math.min(380,ctx.measureText(G.toast).width+34);
+    ctx.fillStyle='rgba(8,28,48,.85)'; rr(W/2-tw/2,H-52,tw,34,10); ctx.fill();
     ctx.fillStyle='#6fe3ff'; ctx.fillText(G.toast,W/2,H-29);
   }
 }
 function updateHUD(){
   $('sTime').textContent=G.time.toFixed(1);
-  $('sKey').textContent=G.key?'已取得':'无';
+  $('sKey').textContent=G.key?t('got'):t('none');
   $('sKey').style.color=G.key?'var(--ice-gold)':'';
   $('sDeath').textContent=G.deaths;
   $('sMoves').textContent=G.moves;
@@ -439,28 +613,19 @@ function loop(ts){ const dt=Math.min(.033,(ts-G.last)/1000||0); G.last=ts; step(
 
 function showOverlay(html){ $('card').innerHTML=html; $('overlay').classList.remove('hidden'); }
 function hideOverlay(){ $('overlay').classList.add('hidden'); }
-const RULES=`<div class="rules">
-  <b>移动</b>：按一次方向键滑行，撞到冰砖/边界才停；每次按键都算 1 步。<br>
-  <b>无步数限制</b>：随便走多少步都行；难点在冰砖、陷阱、传送门的摆放。<br>
-  <b>宝箱</b>：走到宝箱即通关；标「需钥匙」的关卡要先拿钥匙。<br>
-  <b>陷阱</b>：退回起点、罚时 5 秒、扣分；不失败，但要重新规划路线。<br>
-  <b>传送门</b>：蓝紫成对，踩到立即转移并停下；后期关卡宝箱被墙隔离，必须靠传送进入。
-
-<b>冰块</b>：撞第 1 次裂开，<b>必须先滑走再回来</b>撞第 2 次才碎；原地连撞同一块冰无效。
-</div>`;
-function menu(){
-  G.state='menu';
+function menu(){ G.state='menu'; showMenuOverlay(); }
+function showMenuOverlay(){
   const b=best[G.li];
-  showOverlay(`<h2>❄ 第 ${G.li+1} 关 · ${G.level.name}</h2><p>${G.level.tip}</p>${RULES}
-    ${b?`<p>本关最佳：${b.time.toFixed(1)} 秒 / ${b.score} 分</p>`:''}
-    <button id="ovStart">开始闯关</button>`);
+  showOverlay(`<h2>❄ ${t('lvTag',G.li+1,LEVEL_COUNT,levelName(G.level))}</h2><p>${levelTip(G.level)}</p>${RULES()}
+    ${b?`<p>${t('menuBest',b.time.toFixed(1),b.score)}</p>`:''}
+    <button id="ovStart">${t('start')}</button>`);
   $('ovStart').onclick=()=>loadLevel(G.li);
 }
 function resetLevel(){ G.lvlScore[G.li]=0; G.score=Object.values(G.lvlScore).reduce((a,b)=>a+b,0); loadLevel(G.li); }
 function switchLevel(i){ loadLevel(i); }
 function renderTabs(){
   $('levelTabs').innerHTML=`<button id="lvPrev">◀</button><span class="lvlabel">${G.li+1}/${LEVEL_COUNT}</span>`+
-    `<button id="lvNext">▶</button><input id="lvJump" type="number" min="1" max="${LEVEL_COUNT}" value="${G.li+1}"><button id="lvGo">跳转</button>`;
+    `<button id="lvNext">▶</button><input id="lvJump" type="number" min="1" max="${LEVEL_COUNT}" value="${G.li+1}"><button id="lvGo">${t('go')}</button>`;
   $('lvPrev').onclick=()=>switchLevel(G.li-1);
   $('lvNext').onclick=()=>switchLevel(G.li+1);
   $('lvGo').onclick=()=>switchLevel(parseInt($('lvJump').value,10)-1);
@@ -470,10 +635,12 @@ function syncTabs(){
   const inp=$('lvJump'); if(inp) inp.value=G.li+1;
 }
 function pause(){
-  if(G.state==='play'){
-    G.state='pause'; showOverlay(`<h2>⏸ 暂停</h2>${RULES}<button id="ovResume">继续</button>`);
-    $('ovResume').onclick=()=>{ G.state='play'; hideOverlay(); };
-  }else if(G.state==='pause'){ G.state='play'; hideOverlay(); }
+  if(G.state==='play'){ G.state='pause'; showPauseOverlay(); }
+  else if(G.state==='pause'){ G.state='play'; hideOverlay(); }
+}
+function showPauseOverlay(){
+  showOverlay(`<h2>${t('pauseTitle')}</h2>${RULES()}<button id="ovResume">${t('resume')}</button>`);
+  $('ovResume').onclick=()=>{ G.state='play'; hideOverlay(); };
 }
 const KM={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
 addEventListener('keydown',e=>{
@@ -489,7 +656,7 @@ document.querySelectorAll('.dpad button').forEach(el=>{
 $('btnRestart').onclick=resetLevel;
 $('btnPause').onclick=pause;
 $('btnRules').onclick=()=>{ if(G.state==='play') pause(); else menu(); };
-renderTabs(); loadLevel(0); menu(); requestAnimationFrame(loop);
+loadLevel(0); applyLang(); menu(); requestAnimationFrame(loop);
 </script>
 </body>
 </html>
