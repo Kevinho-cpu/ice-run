@@ -57,7 +57,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
   <header>
     <div>
       <h1>❄ 冰原闯关</h1>
-      <div class="sub">100 关随机冰原 · 滑行至冰砖停下 · 找钥匙开宝箱 · v2.3.1</div>
+      <div class="sub">100 关随机冰原 · 滑行至冰砖停下 · 巡逻冰块按回合移动 · v2.4</div>
     </div>
     <div class="bar" id="levelTabs"></div>
   </header>
@@ -77,7 +77,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
 
   <div class="controls">
     <div class="hint">
-      按一次方向键 = 一路滑行，撞到冰砖才停。<b>钥匙</b>→<b>宝箱</b>过关；每关只容 1 步失误；<b>陷阱即死</b>；冰砖撞两次碎；传送门配对转移。
+      方向键 = 滑行至冰砖停下；<b>空格 = 等一回合</b>。红色菱形是巡逻冰块，每回合走一格（浅色为下一格）。算好回合再走。
     </div>
     <div class="dpad">
       <button class="up" data-k="up">↑</button>
@@ -88,6 +88,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
     </div>
   </div>
   <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
+    <button id="btnWait">⏱ 等一回合</button>
     <button id="btnRestart">↻ 重开本关</button>
     <button id="btnPause">⏸ 暂停</button>
     <button id="btnRules">? 规则说明</button>
@@ -115,7 +116,7 @@ function buildGrid(){
 }
 
 /* 用「滑行路径 + 终点挡砖」构造关卡；按关号强制最短步数下限，杜绝捷径 */
-function makeLevel(n){
+function makeBaseLevel(n){
   const rand = mulberry32(n*7919 + 20261212);
   const needKey = n>=3 && n%3!==1;
   const wantTrap = Math.min(2+Math.floor(n*.14),16);
@@ -274,12 +275,92 @@ function minMovesLevel(g,needKey){
   return -1;
 }
 function solveLevel(g,needKey){ return minMovesLevel(g,needKey)>=0; }
+
+/* ===== 移动巡逻冰块：每回合沿固定路径往复一格，玩家可等一回合错开 ===== */
+function gcd(a,b){ while(b){ [a,b]=[b,a%b]; } return a; }
+function lcm(a,b){ return a/gcd(a,b)*b; }
+function patrolPos(p,tick){
+  const L=p.path.length;
+  if(L===1) return p.path[0];
+  const period=2*L-2;
+  let i=((p.start+p.dir*tick)%period+period)%period;
+  if(i>=L) i=period-i;
+  return p.path[i];
+}
+/* 时间维度 BFS：状态含 (位置,钥匙,回合相位)；玩家滑行途中撞到巡逻块视为失败 */
+function minMovesTimed(g,needKey,patrols){
+  if(!patrols||!patrols.length) return minMovesLevel(g,needKey);
+  let period=1;
+  for(const p of patrols) period=lcm(period,2*p.path.length-2);
+  const hit=(c,r,t)=>patrols.some(p=>{const q=patrolPos(p,t);return q[0]===c&&q[1]===r;});
+  const portal={};
+  for(let r=0;r<13;r++) for(let c=0;c<19;c++) if(g[r][c]==='P'||g[r][c]==='Q') portal[g[r][c]]={c,r};
+  const kf=(c,r,k,t)=>`${c},${r},${k},${t%period}`;
+  const seen=new Set([kf(1,1,0,0)]), q=[{c:1,r:1,k:0,t:0,d:0}];
+  for(let qi=0;qi<q.length;qi++){
+    const st=q[qi];
+    if(g[st.r][st.c]==='C'&&(!needKey||st.k)) return st.d;
+    const nt=st.t+1;
+    const push=(c,r,k)=>{ const kk=kf(c,r,k,nt); if(!seen.has(kk)){ seen.add(kk); q.push({c,r,k,t:nt,d:st.d+1}); } };
+    push(st.c,st.r,st.k); // 等一回合
+    for(const [dc,dr] of Object.values(DIRS)){
+      let c=st.c,r=st.r,k=st.k,bad=false,guard=0;
+      while(guard++<40){
+        const nc=c+dc,nr=r+dr;
+        if(nc<0||nr<0||nc>18||nr>12||g[nr][nc]==='#'||g[nr][nc]==='B'||g[nr][nc]==='~') break;
+        c=nc; r=nr;
+        if(hit(c,r,st.t)){ bad=true; break; }
+        if(g[r][c]==='K') k=1;
+        if(g[r][c]==='P'&&portal.Q){ c=portal.Q.c; r=portal.Q.r; if(hit(c,r,st.t)){bad=true;} break; }
+        if(g[r][c]==='Q'&&portal.P){ c=portal.P.c; r=portal.P.r; if(hit(c,r,st.t)){bad=true;} break; }
+        if(g[r][c]==='C') break;
+      }
+      if(!bad) push(c,r,k);
+    }
+  }
+  return -1;
+}
+/* 给基础关卡加巡逻块：只接受确实把最短步数顶高的方案，否则等于没加 */
+function addPatrols(lv,n,basePar){
+  const count = n<6?0:n<25?1:n<50?2:3;
+  lv.patrols=[];
+  if(!count) return lv;
+  const g=lv.map.map(s=>s.split(''));
+  const rand=mulberry32(n*104729+777);
+  let curPar=basePar;
+  for(let p=0;p<count;p++){
+    for(let t=0;t<120;t++){
+      const ds=[[1,0],[0,1],[-1,0],[0,-1]];
+      const [dc,dr]=ds[Math.floor(rand()*4)];
+      const len=2+Math.floor(rand()*3);
+      let cc=1+Math.floor(rand()*17), rr=1+Math.floor(rand()*11);
+      const cells=[];
+      for(let k=0;k<len&&cc>=1&&cc<=17&&rr>=1&&rr<=11&&g[rr][cc]==='.';k++){
+        cells.push([cc,rr]); cc+=dc; rr+=dr;
+      }
+      if(cells.length<2) continue;
+      const cand={path:cells,start:0,dir:rand()<.5?1:-1};
+      const test=lv.patrols.concat([cand]);
+      const mv=minMovesTimed(g,lv.needKey,test);
+      if(mv>curPar&&mv<=30){ lv.patrols.push(cand); curPar=mv; break; }
+    }
+  }
+  if(lv.patrols.length){
+    lv.par=curPar; lv.maxMoves=curPar+1;
+    lv.tip=lv.tip.replace(/参考 \d+ 步 · 限 \d+ 步/,'参考 '+curPar+' 步 · 限 '+(curPar+1)+' 步');
+  }
+  return lv;
+}
+function makeLevel(n){
+  const lv=makeBaseLevel(n);
+  return addPatrols(lv,n,lv.par);
+}
 /*LEVELS_END*/
 
 const TILE=40, COLS=19, ROWS=13, W=COLS*TILE, H=ROWS*TILE;
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const BEST_KEY='iceRunBest_v23';
+const BEST_KEY='iceRunBest_v24';
 let best={};
 try{ best=JSON.parse(localStorage.getItem(BEST_KEY)||'{}')||{}; }catch(e){ best={}; }
 function saveBest(){ try{ localStorage.setItem(BEST_KEY,JSON.stringify(best)); }catch(e){} }
@@ -287,6 +368,7 @@ function saveBest(){ try{ localStorage.setItem(BEST_KEY,JSON.stringify(best)); }
 const G={
   li:0, level:null, grid:[], player:{c:1,r:1}, px:1.5, py:1.5, moving:null,
   key:false, deaths:0, moves:0, time:0, score:0, lvlScore:{}, state:'menu',
+  tickCount:0, turnPending:false,
   last:0, tick:0, flash:0, toast:'', toastT:0
 };
 
@@ -298,22 +380,40 @@ function loadLevel(i){
   G.breaks={}; raw.breaks.forEach(b=>G.breaks[`${b.c},${b.r}`]=b.hp);
   G.player={c:1,r:1}; G.px=1.5; G.py=1.5; G.moving=null;
   G.key=false; G.deaths=0; G.moves=0; G.time=0; G.flash=0; G.toast=''; G.toastT=0;
+  G.tickCount=0; G.turnPending=false;
   G.state='play'; syncTabs(); updateHUD(); hideOverlay();
 }
 
 function dirVec(d){ return DIRS[d]; }
+function patrolHit(c,r,t){
+  const ps=(G.level&&G.level.patrols)||[];
+  for(const p of ps){ const q=patrolPos(p,t); if(q[0]===c&&q[1]===r) return true; }
+  return false;
+}
+function endTurn(){
+  if(!G.turnPending||G.state!=='play') return;
+  G.turnPending=false;
+  G.tickCount++;
+  if(G.moves>=G.level.maxMoves) failLevel();
+  updateHUD();
+}
 function slide(d){
   if(G.state!=='play'||G.moving) return;
   const [dc,dr]=dirVec(d);
-  G.moves++;
+  G.moves++; G.turnPending=true;
   advance(G.player.c,G.player.r,dc,dr);
-  if(G.state==='play'&&!G.moving&&G.moves>=G.level.maxMoves) failLevel();
+  if(!G.moving) endTurn();
+}
+function wait(){
+  if(G.state!=='play'||G.moving) return;
+  G.moves++; G.turnPending=true; toast('等一回合'); endTurn();
 }
 function advance(c,r,dc,dr){
   const nc=c+dc,nr=r+dr;
   if(nc<1||nr<1||nc>17||nr>11){ G.moving=null; return; }
   const ch=G.grid[nr][nc];
   if(ch==='#'){ G.moving=null; return; }
+  if(patrolHit(nc,nr,G.tickCount)){ G.moving=null; toast('巡逻冰块挡路，等一回合'); return; }
   if(ch==='B'){
     const k=`${nc},${nr}`;
     G.breaks[k]=(G.breaks[k]||2)-1;
@@ -330,6 +430,7 @@ function arrive(c,r,dc,dr){
   if(ch==='P'||ch==='Q'){
     const other=ch==='P'?'Q':'P';
     for(let rr=1;rr<=11;rr++) for(let cc=1;cc<=17;cc++) if(G.grid[rr][cc]===other){
+      if(patrolHit(cc,rr,G.tickCount)){ G.moving=null; toast('出口被巡逻冰块挡住'); return; }
       G.player={c:cc,r:rr}; G.px=cc+.5; G.py=rr+.5;
       G.moving=null; toast('传送！'); return;
     }
@@ -384,7 +485,7 @@ function step(dt){
     if(m.t>=1){
       G.px=m.tc+.5; G.py=m.tr+.5;
       G.moving=null; arrive(m.tc,m.tr,m.dc,m.dr);
-      if(G.state==='play'&&!G.moving&&G.moves>=G.level.maxMoves) failLevel();
+      if(!G.moving) endTurn();
     }else{
       G.px=(m.fc+.5)+(m.tc-m.fc)*m.t;
       G.py=(m.fr+.5)+(m.tr-m.fr)*m.t;
@@ -442,6 +543,19 @@ function drawTile(c,r,ch,t){
     ctx.restore();
   }
 }
+function drawPatrols(t){
+  for(const p of (G.level&&G.level.patrols)||[]){
+    const q=patrolPos(p,G.tickCount), nq=patrolPos(p,G.tickCount+1);
+    ctx.save(); ctx.globalAlpha=.3; ctx.fillStyle='#ff5d73';
+    rr(nq[0]*TILE+9,nq[1]*TILE+9,TILE-18,TILE-18,8); ctx.fill(); ctx.restore();
+    const x=q[0]*TILE, y=q[1]*TILE;
+    ctx.save(); ctx.translate(x+20,y+20); ctx.rotate(Math.sin(t*3)*.28);
+    ctx.fillStyle='#ff5d73'; ctx.shadowColor='#ff5d73'; ctx.shadowBlur=14;
+    ctx.beginPath(); ctx.moveTo(0,-14); ctx.lineTo(14,0); ctx.lineTo(0,14); ctx.lineTo(-14,0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.font='bold 12px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('!',0,0); ctx.restore();
+  }
+}
 function drawPlayer(t){
   const x=G.px*TILE,y=G.py*TILE,bob=Math.sin(t*8)*1.2;
   ctx.save(); ctx.translate(x,y+bob);
@@ -456,11 +570,12 @@ function drawPlayer(t){
 function render(){
   const t=G.tick; drawBackground(t);
   for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) drawTile(c,r,G.grid[r][c],t);
+  drawPatrols(t);
   drawPlayer(t);
   if(G.flash>0){ ctx.fillStyle=`rgba(255,110,130,${G.flash*.5})`; ctx.fillRect(0,0,W,H); }
   ctx.fillStyle='rgba(10,40,66,.78)'; rr(10,10,300,26,8); ctx.fill();
   ctx.fillStyle='#eaf7ff'; ctx.font='bold 13px sans-serif'; ctx.textAlign='left';
-  ctx.fillText(`第 ${G.li+1}/${LEVEL_COUNT} 关 · ${G.level.name}${G.level.needKey?' · 需钥匙':''}`,20,28);
+  ctx.fillText(`第 ${G.li+1}/${LEVEL_COUNT} 关 · ${G.level.name}${G.level.needKey?' · 需钥匙':''} · 回合 ${G.tickCount}`,20,28);
   if(G.toastT>0){
     ctx.font='bold 15px sans-serif'; ctx.textAlign='center';
     ctx.fillStyle='rgba(8,28,48,.85)'; rr(W/2-110,H-52,220,34,10); ctx.fill();
@@ -486,7 +601,9 @@ const RULES=`<div class="rules">
   <b>宝箱</b>：走到宝箱即通关；标「需钥匙」的关卡要先拿钥匙。<br>
   <b>冰块</b>：撞第 1 次裂开，第 2 次碎裂消失，每次都会被挡住并耗 1 步。<br>
   <b>陷阱</b>：立即失败，直接重开。<br>
-  <b>传送门</b>：蓝紫成对，踩到立即转移到另一端并停下。
+  <b>传送门</b>：蓝紫成对，踩到立即转移到另一端并停下。<br>
+  <b>巡逻冰块</b>：红色菱形每回合沿固定路线走一格，浅色影子是它的下一格；它会挡住滑行，需要等一回合或换路线。<br>
+  <b>等一回合</b>：按空格或「等一回合」按钮，原地不动、巡逻块前进一格，算 1 步。
 </div>`;
 function menu(){
   G.state='menu';
@@ -518,6 +635,7 @@ function pause(){
 const KM={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
 addEventListener('keydown',e=>{
   if(KM[e.code]){ if(!e.repeat) slide(KM[e.code]); e.preventDefault(); }
+  else if(e.code==='Space'){ wait(); e.preventDefault(); }
   else if(e.code==='KeyR') resetLevel();
   else if(e.code==='KeyP') pause();
   else if(e.code==='BracketLeft') switchLevel(G.li-1);
@@ -526,6 +644,7 @@ addEventListener('keydown',e=>{
 document.querySelectorAll('.dpad button').forEach(el=>{
   el.addEventListener('pointerdown',e=>{ e.preventDefault(); slide(el.dataset.k); });
 });
+$('btnWait').onclick=wait;
 $('btnRestart').onclick=resetLevel;
 $('btnPause').onclick=pause;
 $('btnRules').onclick=()=>{ if(G.state==='play') pause(); else menu(); };
