@@ -4,7 +4,7 @@ English (current) · [简体中文](CHANGELOG.md)
 
 ## v2.8.1 — 2026-12-13 (fixed v2.8 control failure)
 
-- User report: "The arrow keys don't move the snowman." Reproduced: both keyboard arrows and on-screen direction buttons did nothing; the timer stayed at 0.0.
+- Fixed keyboard arrows and on-screen direction buttons not moving the snowman (keys had no effect, timer stayed at 0.0).
 - Root cause: v2.8 introduced a global trilingual function `t()`, while `render()` already had a local variable `const t=G.tick` (animation time). The local `t` shadowed the global function, so every frame threw `TypeError: t is not a function` at `t('lvTag',...)`. The `requestAnimationFrame` chain broke → no animation, no HUD refresh, and input appeared unresponsive.
 - Fix: renamed the local `t` in `render()` to `now` (and updated `drawBackground/drawTile/drawPlayer` calls); the global `t()` stayed unchanged.
 - On-screen D-pad: switched from `pointerdown` to `click` for more reliable mouse and touch input.
@@ -14,7 +14,7 @@ English (current) · [简体中文](CHANGELOG.md)
 
 ## v2.8 — 2026-12-13 (ice art refresh + Simplified/Traditional/English)
 
-- User report: "Make breakable ice blocks look more like ice — they're ugly now — and the traps don't look like traps; add a multilingual version with Simplified Chinese, Traditional Chinese and English." Treated "don't look like traps" as a visual issue only (trap mechanics kept).
+- Redesigned breakable ice and trap visuals, and added Simplified Chinese, Traditional Chinese and English. Trap mechanics were unchanged; only the art changed.
 - Art:
   - Breakable ice blocks changed from "pale blue rounded square with a single crack" to faceted crystals: irregular cut corners, inner facets, bubbles and cold blue glow; at `hp=1` they gain a white forked core crack and a chipped corner, making "cracked / breakable next hit" obvious at a glance.
   - Traps changed from "dark pink square with three slashes" to ice-pit spikes: dark jagged pit mouth, ice-blue rim, three ice spikes, red danger pulse and a yellow warning triangle with "!".
@@ -25,7 +25,7 @@ English (current) · [简体中文](CHANGELOG.md)
 
 ## v2.7 — 2026-12-13 (cracked ice can't be hit in place)
 
-- User report: "Cracked ice shouldn't be hittable without moving away," confirmed as "hit twice, but you must slide away and come back."
+- Changed the breakable-ice rule: after a crack, the player must slide away and come back before the second hit; repeated hits in place are ignored.
 - Game logic: `G.lastCrack` records the last cracked block; hitting that same block in place shows "Slide away and come back first" and deals no damage. The lock clears only after the player actually slides to another tile, hits a trap or uses a portal.
 - Solver: state gained `locked` (coordinates of the last cracked block); in-place hits are not enqueued. Ice HP semantics unchanged (0 untouched / 1 cracked / 2 shattered).
 - Generator rebuilt: random wall layouts + BFS filtering; rejected levels where ice is not part of the solution (treating ice as empty keeps `par` unchanged) instead of the old "treat ice as a wall and require no solution" test. The isolated P→Q room for mandatory portals was kept. Slowest level: 177 ms.
@@ -35,7 +35,7 @@ English (current) · [简体中文](CHANGELOG.md)
 
 ## v2.6 — 2026-12-13 (difficulty now layout-driven; move limit removed)
 
-- User report: "Don't raise difficulty with a move limit — it should come from how ice blocks, traps and portals are placed."
+- Made difficulty layout-driven and removed the move limit.
 - Removed: `maxMoves` field, move-limit loss condition, `failLevel()`, HUD "limit" display and limit wording in rules. Move count is now statistics only.
 - Generator rebuilt (`drafts/gen.js`):
   - Solution paths use consecutive same-direction segments, with an ice block at every turn → solver verifies that treating ice blocks as walls makes the level unsolvable; 100/100 levels require breaking ice.
@@ -48,7 +48,7 @@ English (current) · [简体中文](CHANGELOG.md)
 
 ## v2.5 — 2026-12-12 (patrol removed; route puzzles requiring ice-breaking)
 
-- User report: "Patrol is useless — difficulty is just more ice or more steps; I need to think."
+- Removed patrol ice blocks and rebuilt the generator so solution path endpoints force breakable ice, increasing route-planning depth.
 - Removed: patrolling ice blocks, wait turns, turn counter, related buttons and rule copy.
 - Generator rebuilt:
   - The endpoints of solution path segments are forced to hold ice blocks that need two hits to shatter, scaling from 1 to 6 with level number.
@@ -62,7 +62,7 @@ English (current) · [简体中文](CHANGELOG.md)
 
 ## v2.4 — 2026-12-12 (patrolling ice blocks: route puzzle → timing puzzle)
 
-- User confirmed the symptom ("routes are obvious") and chose to add "moving patrol obstacles".
+- Added moving patrol ice blocks, expanding route puzzles into timing puzzles.
 - New mechanics:
   - Red diamond patrol ice blocks move one tile back and forth each turn; a pale shadow shows the next tile.
   - Patrol blocks obstruct but don't kill; when blocked you wait a turn or reroute, avoiding unsolvable narrow corridors.
@@ -79,7 +79,7 @@ English (current) · [简体中文](CHANGELOG.md)
 
 ## v2.3 — 2026-12-12 (one mistake only + instant-death traps)
 
-- Third user report: "Still no difficulty"; v2.2's tolerance was still too generous (early +8 moves, late +2).
+- Tightened difficulty: v2.2 was too forgiving (early +8 moves, late +2); changed to allow only 1 mistake per run.
 - Changes:
   - Every level's move limit unified to `par + 1` — only 1 mistake allowed in the whole run.
   - Traps changed from "back to start +3 seconds" to **instant failure**, no retry.
@@ -90,7 +90,7 @@ English (current) · [简体中文](CHANGELOG.md)
 
 ## v2.2 — 2026-12-12 (real difficulty: move limit + failure state)
 
-- User reported again: "Not difficult at all"; v2.1 lengthened the shortest solution but had no failure state, so unlimited trial and error was possible.
+- Added a failure state and move limits: v2.1 lengthened the shortest solution but still allowed unlimited trial and error.
 - Added:
   - Per-level move limit: `maxMoves = par + max(2, 8-⌊n/15⌋)` — generous early, only +2 late.
   - Every arrow press (including hitting a wall or ice block) counts as 1 move; running out before opening the chest loses the level, with an "out of moves" dialog offering restart / previous level.
