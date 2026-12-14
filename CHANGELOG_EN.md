@@ -2,6 +2,14 @@
 
 English (current) · [简体中文](CHANGELOG.md)
 
+## v2.8.2 — 2026-12-14 (fixed slide-away unlock)
+
+- Fixed the lock not clearing after sliding away from cracked ice: `arrive()` updated `G.player` to the new cell before checking whether the position changed, so the condition was always false. Previously you had to crack a different ice block (or hit a trap / portal) to unlock.
+- Now `arrive()` records whether the player actually changed cell before updating the position. Sliding away clears `lastCrack` immediately, so returning to the same block allows the second hit.
+- Rule unchanged: repeatedly hitting the same ice in place is still blocked; you must leave and come back.
+- Verified: end-to-end simulation of crack → slide away → return to the same ice → second hit shatters it; in-place repeat keeps hp at 1; solver unchanged and 100/100 levels remain solvable.
+- Version bumped to v2.8.2 (trilingual strings updated); `BEST_KEY` bumped to `iceRunBest_v282` (behavior fix resets old scores).
+
 ## v2.8.1 — 2026-12-13 (fixed v2.8 control failure)
 
 - Fixed keyboard arrows and on-screen direction buttons not moving the snowman (keys had no effect, timer stayed at 0.0).

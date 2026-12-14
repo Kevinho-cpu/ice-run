@@ -127,4 +127,4 @@ NODE
 
 ## 版本
 
-当前版本 v2.8.1。完整变更记录：[简体中文](CHANGELOG.md) · [English](CHANGELOG_EN.md)。
+当前版本 v2.8.2。完整变更记录：[简体中文](CHANGELOG.md) · [English](CHANGELOG_EN.md)。

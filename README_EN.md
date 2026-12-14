@@ -127,4 +127,4 @@ After changing `index.html`:
 
 ## Version
 
-Current version v2.8.1. Full changelog: [简体中文](CHANGELOG.md) · [English](CHANGELOG_EN.md).
+Current version v2.8.2. Full changelog: [简体中文](CHANGELOG.md) · [English](CHANGELOG_EN.md).

@@ -58,7 +58,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
   <header>
     <div>
       <h1 data-i18n="title">❄ 冰原闯关</h1>
-      <div class="sub" data-i18n="sub">100 关随机冰原 · 破冰须离开再回来 · 陷阱 / 传送布局 · v2.8.1</div>
+      <div class="sub" data-i18n="sub">100 关随机冰原 · 破冰须离开再回来 · 陷阱 / 传送布局 · v2.8.2</div>
     </div>
     <div class="bar"><span class="bar" id="langBar"></span><span class="bar" id="levelTabs"></span></div>
   </header>
@@ -250,7 +250,7 @@ function makeLevel(n){
 const TILE=40, COLS=19, ROWS=13, W=COLS*TILE, H=ROWS*TILE;
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const BEST_KEY='iceRunBest_v27';
+const BEST_KEY='iceRunBest_v282';
 let best={};
 try{ best=JSON.parse(localStorage.getItem(BEST_KEY)||'{}')||{}; }catch(e){ best={}; }
 function saveBest(){ try{ localStorage.setItem(BEST_KEY,JSON.stringify(best)); }catch(e){} }
@@ -263,7 +263,7 @@ if(!['zh-CN','zh-TW','en'].includes(lang))lang='zh-CN';
 const I18N={
  'zh-CN':{
   docTitle:'冰原闯关',title:'❄ 冰原闯关',
-  sub:'100 关随机冰原 · 破冰须离开再回来 · 陷阱 / 传送布局 · v2.8.1',
+  sub:'100 关随机冰原 · 破冰须离开再回来 · 陷阱 / 传送布局 · v2.8.2',
   sTime:'用时 / 秒',sKey:'钥匙',sDeath:'踩陷阱',sMoves:'步数',sScore:'累计得分',
   none:'无',got:'已取得',
   hint:'方向键 = 滑行至障碍停下；<b>冰块撞第 1 次裂开，必须先滑走再回来撞第 2 次才碎</b>。原地连撞无效。陷阱退回起点 +5 秒；传送门是到达宝箱的唯一通路。',
@@ -284,7 +284,7 @@ const I18N={
  },
  'zh-TW':{
   docTitle:'冰原闖關',title:'❄ 冰原闖關',
-  sub:'100 關隨機冰原 · 破冰須離開再回來 · 陷阱 / 傳送布局 · v2.8.1',
+  sub:'100 關隨機冰原 · 破冰須離開再回來 · 陷阱 / 傳送布局 · v2.8.2',
   sTime:'用時 / 秒',sKey:'鑰匙',sDeath:'踩陷阱',sMoves:'步數',sScore:'累計得分',
   none:'無',got:'已取得',
   hint:'方向鍵 = 滑行至障礙停下；<b>冰塊撞第 1 次裂開，必須先滑走再回來撞第 2 次才碎</b>。原地連撞無效。陷阱退回起點 +5 秒；傳送門是到達寶箱的唯一通路。',
@@ -305,7 +305,7 @@ const I18N={
  },
  'en':{
   docTitle:'Ice Field Quest',title:'❄ Ice Field Quest',
-  sub:'100 random levels · crack ice, move away, return · traps & portals · v2.8.1',
+  sub:'100 random levels · crack ice, move away, return · traps & portals · v2.8.2',
   sTime:'Time / s',sKey:'Key',sDeath:'Traps',sMoves:'Moves',sScore:'Total score',
   none:'None',got:'Obtained',
   hint:'Arrow keys = slide until you hit an obstacle; <b>crack the ice, move away, then return to shatter it</b>. Hitting the same ice twice in place does nothing. A trap sends you back to start (+5s); portals are the only way to the chest in later levels.',
@@ -404,8 +404,9 @@ function advance(c,r,dc,dr){
   G.moving={fc:c,fr:r,tc:nc,tr:nr,t:0,dc,dr};
 }
 function arrive(c,r,dc,dr){
+  const moved=(c!==G.player.c || r!==G.player.r);
   G.player={c,r};
-  if(G.lastCrack && (c!==G.player.c || r!==G.player.r)) G.lastCrack=null;
+  if(G.lastCrack && moved) G.lastCrack=null;
   const ch=G.grid[r][c];
   if(ch==='~'){ G.lastCrack=null; trap(); G.moving=null; return; }
   if(ch==='P'||ch==='Q'){
