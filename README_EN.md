@@ -21,7 +21,7 @@ A sliding ice-puzzle game with 100 randomly generated levels. Single-file HTML, 
 ## How to Play
 
 - **Sliding**: press an arrow key and the character slides until it hits an ice wall or the boundary. Each press counts as 1 move — **there is no move limit**.
-- **Breakable ice**: the first hit cracks it; slide away and come back for the second hit to shatter it. Hitting the same ice twice in place is ignored.
+- **Breakable ice**: hitting ice requires a run-up — start at least one empty tile away (slide ≥2 tiles); pushing from right next to it does nothing. The first hit cracks it; slide away and come back for the second hit to shatter it. Hitting the same ice twice in place is ignored.
 - **Chest**: reach the chest to clear the level; some levels require a key first.
 - **Traps**: send you back to the start, add a 5-second penalty and deduct points — not a game over, but you must replan.
 - **Portals**: come in pairs, teleporting and stopping you instantly. In later levels the chest is walled off, so portals are the only way in.
@@ -82,7 +82,7 @@ Map characters: `S` start, `C` chest, `K` key, `B` breakable ice, `~` trap, `P/Q
 ## Level generation checks
 
 - `makeLevel(n)` is deterministic via `mulberry32(n*7919+20261212)`; all 100 levels are reproducible.
-- `solve()` is a BFS whose state tracks position, key, ice HP and `locked` (the last cracked block). `locked` prevents hitting the same block twice in place.
+- `solve()` is a BFS whose state tracks position, key, ice HP and `locked` (the last cracked block). `locked` prevents hitting the same block twice in place. Ice hits also check the Manhattan distance from the slide origin (`slideStart` / BFS state origin) to the block; a distance under 2 counts as insufficient run-up and deals no damage.
 - A candidate level is accepted only when all of these hold:
   - BFS finds a solution with reference `par >= 4`;
   - replacing ice with empty floor does not shorten the solution → ice must be part of the solution;
@@ -127,4 +127,4 @@ After changing `index.html`:
 
 ## Version
 
-Current version v2.8.2. Full changelog: [简体中文](CHANGELOG.md) · [English](CHANGELOG_EN.md).
+Current version v2.8.3. Full changelog: [简体中文](CHANGELOG.md) · [English](CHANGELOG_EN.md).

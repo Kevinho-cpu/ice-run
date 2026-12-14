@@ -2,6 +2,16 @@
 
 English (current) · [简体中文](CHANGELOG.md)
 
+## v2.8.3 — 2026-12-14 (ice hits require a run-up)
+
+- Added a run-up requirement for hitting ice: the slide must start at least two tiles away from the ice block (at least one empty tile between), so pushing from directly next to it no longer damages the ice and shows a "need a run-up" hint.
+- Game logic: `slide()` records the origin in `G.slideStart`; `advance()` checks the Manhattan distance from the origin to the ice before applying a hit and blocks it when the distance is under 2.
+- Solver `solve()` applies the same run-up constraint, so level generation filters by the new rule and every solution satisfies it.
+- The v2.8.2 rule is kept: after a crack you must slide away and return for the second hit. Pushing from next to the ice and repeated in-place hits are both blocked.
+- Trilingual strings synced: tagline, rules, toasts and level tips all mention the run-up; added `toastRunup` in all three languages.
+- Verified: end-to-end simulation of adjacent push (no effect) → run-up crack → adjacent re-push (no effect) → slide away and return with run-up to shatter, all passed; 100/100 levels still solvable.
+- Version bumped to v2.8.3; `BEST_KEY` bumped to `iceRunBest_v283` (rule change resets old scores).
+
 ## v2.8.2 — 2026-12-14 (fixed slide-away unlock)
 
 - Fixed the lock not clearing after sliding away from cracked ice: `arrive()` updated `G.player` to the new cell before checking whether the position changed, so the condition was always false. Previously you had to crack a different ice block (or hit a trap / portal) to unlock.

@@ -58,7 +58,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
   <header>
     <div>
       <h1 data-i18n="title">❄ 冰原闯关</h1>
-      <div class="sub" data-i18n="sub">100 关随机冰原 · 破冰须离开再回来 · 陷阱 / 传送布局 · v2.8.2</div>
+      <div class="sub" data-i18n="sub">100 关随机冰原 · 撞冰留一格助跑 · 破冰离开再回来 · 陷阱 / 传送布局 · v2.8.3</div>
     </div>
     <div class="bar"><span class="bar" id="langBar"></span><span class="bar" id="levelTabs"></span></div>
   </header>
@@ -124,6 +124,8 @@ function solve(g,needKey,opt={}){
         if(ahead==='B'&&!noIce){
           const ik=`${nc},${nr}`,id=bi[ik],hp=+h[id];
           if(hp<2){
+            // 助跑：起跑点距冰砖至少 2 格（中间至少隔一格空白）
+            if(Math.abs(nc-st.c)+Math.abs(nr-st.r)<2){ noop=true;break; }
             if(locked===ik){noop=true;break;}
             h=h.slice(0,id)+(hp+1)+h.slice(id+1);locked=ik;bk++;break;
           }
@@ -234,9 +236,9 @@ function makeLevel(n){
       const breakCells=[];for(let r=1;r<12;r++)for(let c=1;c<18;c++)if(g[r][c]==='B')breakCells.push({c,r,hp:2});
       bestScore=score;
       best={nameIdx:(n-1)%NAMES.length,needKey,par:res.d,
-        tip:{'zh-CN':`第 ${n} 关 · 撞碎 ${breakCells.length} 块冰（撞裂后要离开再回来）${hasPortal?' · 穿传送门':''} · 避 ${placed} 陷阱`,
-             'zh-TW':`第 ${n} 關 · 撞碎 ${breakCells.length} 塊冰（撞裂後要離開再回來）${hasPortal?' · 穿傳送門':''} · 避 ${placed} 陷阱`,
-             'en':`Level ${n} · break ${breakCells.length} ice (crack, move away, return)${hasPortal?' · use portal':''} · avoid ${placed} traps`},
+        tip:{'zh-CN':`第 ${n} 关 · 撞碎 ${breakCells.length} 块冰（留一格助跑 · 撞裂后离开再回来）${hasPortal?' · 穿传送门':''} · 避 ${placed} 陷阱`,
+             'zh-TW':`第 ${n} 關 · 撞碎 ${breakCells.length} 塊冰（留一格助跑 · 撞裂後離開再回來）${hasPortal?' · 穿傳送門':''} · 避 ${placed} 陷阱`,
+             'en':`Level ${n} · break ${breakCells.length} ice (run-up · crack, move away, return)${hasPortal?' · use portal':''} · avoid ${placed} traps`},
         map:grid,breaks:breakCells,key:keyPos,chest,portals:hasPortal?[{c:1,r:1,to:'Q'},{c:13,r:4,to:'P'}]:[]};
     }
     if(res.d>=8&&res.breaks>=1)break;
@@ -250,7 +252,7 @@ function makeLevel(n){
 const TILE=40, COLS=19, ROWS=13, W=COLS*TILE, H=ROWS*TILE;
 const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const BEST_KEY='iceRunBest_v282';
+const BEST_KEY='iceRunBest_v283';
 let best={};
 try{ best=JSON.parse(localStorage.getItem(BEST_KEY)||'{}')||{}; }catch(e){ best={}; }
 function saveBest(){ try{ localStorage.setItem(BEST_KEY,JSON.stringify(best)); }catch(e){} }
@@ -263,10 +265,10 @@ if(!['zh-CN','zh-TW','en'].includes(lang))lang='zh-CN';
 const I18N={
  'zh-CN':{
   docTitle:'冰原闯关',title:'❄ 冰原闯关',
-  sub:'100 关随机冰原 · 破冰须离开再回来 · 陷阱 / 传送布局 · v2.8.2',
+  sub:'100 关随机冰原 · 撞冰留一格助跑 · 破冰离开再回来 · 陷阱 / 传送布局 · v2.8.3',
   sTime:'用时 / 秒',sKey:'钥匙',sDeath:'踩陷阱',sMoves:'步数',sScore:'累计得分',
   none:'无',got:'已取得',
-  hint:'方向键 = 滑行至障碍停下；<b>冰块撞第 1 次裂开，必须先滑走再回来撞第 2 次才碎</b>。原地连撞无效。陷阱退回起点 +5 秒；传送门是到达宝箱的唯一通路。',
+  hint:'方向键 = 滑行至障碍停下；<b>撞冰必须留一格助跑（起跑点隔冰至少两格），贴着推无效</b>；撞裂后需滑走再回来撞第 2 次才碎。陷阱退回起点 +5 秒；传送门是到达宝箱的唯一通路。',
   restart:'↻ 重开本关',pause:'⏸ 暂停',rules:'? 规则说明',pauseTitle:'⏸ 暂停',resume:'继续',
   start:'开始闯关',next:'下一关 →',retry:'重玩本关',again:'再来一轮',go:'跳转',
   ruleMove:'<b>移动</b>：按一次方向键滑行，撞到冰砖/边界才停；每次按键都算 1 步。',
@@ -274,8 +276,8 @@ const I18N={
   ruleChest:'<b>宝箱</b>：走到宝箱即通关；标「需钥匙」的关卡要先拿钥匙。',
   ruleTrap:'<b>陷阱</b>：退回起点、罚时 5 秒、扣分；不失败，但要重新规划路线。',
   rulePortal:'<b>传送门</b>：蓝紫成对，踩到立即转移并停下；后期关卡宝箱被墙隔离，必须靠传送进入。',
-  ruleIce:'<b>冰块</b>：撞第 1 次裂开，<b>必须先滑走再回来</b>撞第 2 次才碎；原地连撞同一块冰无效。',
-  toastNoop:'得先滑走，再回来撞',toastCrack:'冰块裂了 · 滑走再回来撞第 2 次',toastBreak:'冰块碎裂',
+  ruleIce:'<b>冰块</b>：撞冰须有助跑——起跑点距冰至少隔一格空白（两格以上），贴着推不动；撞第 1 次裂开，<b>必须先滑走再回来</b>撞第 2 次才碎；原地连撞同一块冰无效。',
+  toastRunup:'撞冰要留一格助跑，贴着推不动',toastNoop:'得先滑走，再回来撞',toastCrack:'冰块裂了 · 滑走再回来撞第 2 次',toastBreak:'冰块碎裂',
   toastTele:'传送！',toastKey:'拿到钥匙',toastLocked:'宝箱锁着，先找钥匙',toastTrap:'踩到陷阱：退回起点 +5 秒',
   clearAll:'🏆 全部通关',clearOne:'🎉 宝箱开启',points:'分',
   secUsed:'用时 {1} 秒 · 步数 {2} · 踩陷阱 {3} 次',record:'★ 新纪录！',
@@ -284,10 +286,10 @@ const I18N={
  },
  'zh-TW':{
   docTitle:'冰原闖關',title:'❄ 冰原闖關',
-  sub:'100 關隨機冰原 · 破冰須離開再回來 · 陷阱 / 傳送布局 · v2.8.2',
+  sub:'100 關隨機冰原 · 撞冰留一格助跑 · 破冰離開再回來 · 陷阱 / 傳送布局 · v2.8.3',
   sTime:'用時 / 秒',sKey:'鑰匙',sDeath:'踩陷阱',sMoves:'步數',sScore:'累計得分',
   none:'無',got:'已取得',
-  hint:'方向鍵 = 滑行至障礙停下；<b>冰塊撞第 1 次裂開，必須先滑走再回來撞第 2 次才碎</b>。原地連撞無效。陷阱退回起點 +5 秒；傳送門是到達寶箱的唯一通路。',
+  hint:'方向鍵 = 滑行至障礙停下；<b>撞冰必須留一格助跑（起跑點隔冰至少兩格），貼著推無效</b>；撞裂後需滑走再回來撞第 2 次才碎。陷阱退回起點 +5 秒；傳送門是到達寶箱的唯一通路。',
   restart:'↻ 重開本關',pause:'⏸ 暫停',rules:'? 規則說明',pauseTitle:'⏸ 暫停',resume:'繼續',
   start:'開始闖關',next:'下一關 →',retry:'重玩本關',again:'再來一輪',go:'跳轉',
   ruleMove:'<b>移動</b>：按一次方向鍵滑行，撞到冰磚/邊界才停；每次按鍵都算 1 步。',
@@ -295,8 +297,8 @@ const I18N={
   ruleChest:'<b>寶箱</b>：走到寶箱即通關；標「需鑰匙」的關卡要先拿鑰匙。',
   ruleTrap:'<b>陷阱</b>：退回起點、罰時 5 秒、扣分；不失敗，但要重新規劃路線。',
   rulePortal:'<b>傳送門</b>：藍紫成對，踩到立即轉移並停下；後期關卡寶箱被牆隔離，必須靠傳送進入。',
-  ruleIce:'<b>冰塊</b>：撞第 1 次裂開，<b>必須先滑走再回來</b>撞第 2 次才碎；原地連撞同一塊冰無效。',
-  toastNoop:'得先滑走，再回來撞',toastCrack:'冰塊裂了 · 滑走再回來撞第 2 次',toastBreak:'冰塊碎裂',
+  ruleIce:'<b>冰塊</b>：撞冰須有助跑——起跑點距冰至少隔一格空白（兩格以上），貼著推不動；撞第 1 次裂開，<b>必須先滑走再回來</b>撞第 2 次才碎；原地連撞同一塊冰無效。',
+  toastRunup:'撞冰要留一格助跑，貼著推不動',toastNoop:'得先滑走，再回來撞',toastCrack:'冰塊裂了 · 滑走再回來撞第 2 次',toastBreak:'冰塊碎裂',
   toastTele:'傳送！',toastKey:'拿到鑰匙',toastLocked:'寶箱鎖著，先找鑰匙',toastTrap:'踩到陷阱：退回起點 +5 秒',
   clearAll:'🏆 全部通關',clearOne:'🎉 寶箱開啟',points:'分',
   secUsed:'用時 {1} 秒 · 步數 {2} · 踩陷阱 {3} 次',record:'★ 新紀錄！',
@@ -305,10 +307,10 @@ const I18N={
  },
  'en':{
   docTitle:'Ice Field Quest',title:'❄ Ice Field Quest',
-  sub:'100 random levels · crack ice, move away, return · traps & portals · v2.8.2',
+  sub:'100 random levels · ice needs a run-up · crack, move away, return · traps & portals · v2.8.3',
   sTime:'Time / s',sKey:'Key',sDeath:'Traps',sMoves:'Moves',sScore:'Total score',
   none:'None',got:'Obtained',
-  hint:'Arrow keys = slide until you hit an obstacle; <b>crack the ice, move away, then return to shatter it</b>. Hitting the same ice twice in place does nothing. A trap sends you back to start (+5s); portals are the only way to the chest in later levels.',
+  hint:'Arrow keys = slide until you hit an obstacle; <b>hitting ice needs a run-up — leave at least one empty tile before it, pushing from next to it does nothing</b>; crack it, move away, then return to shatter it. A trap sends you back to start (+5s); portals are the only way to the chest in later levels.',
   restart:'↻ Restart',pause:'⏸ Pause',rules:'? Rules',pauseTitle:'⏸ Paused',resume:'Resume',
   start:'Start level',next:'Next level →',retry:'Replay',again:'Play again',go:'Go',
   ruleMove:'<b>Move</b>: one arrow key = slide until you hit ice/wall; each press counts as one move.',
@@ -316,8 +318,8 @@ const I18N={
   ruleChest:'<b>Chest</b>: reach it to clear the level; some levels need the key first.',
   ruleTrap:'<b>Trap</b>: back to start, +5s penalty and score loss; never game over, just replan.',
   rulePortal:'<b>Portals</b>: blue and violet pair; stepping on one teleports and stops you. Later chests are walled off — portals are mandatory.',
-  ruleIce:'<b>Ice</b>: first hit cracks it, <b>slide away and come back</b> for the second hit to shatter it. Hitting the same ice in place is ignored.',
-  toastNoop:'Move away, then come back',toastCrack:'Ice cracked · move away and return',toastBreak:'Ice shattered',
+  ruleIce:'<b>Ice</b>: needs a run-up — start at least two tiles away (one empty tile between you and the ice); pushing from right next to it does nothing. First hit cracks it, <b>slide away and come back</b> for the second hit to shatter it. Hitting the same ice in place is ignored.',
+  toastRunup:'Need a run-up — keep one empty tile before the ice',toastNoop:'Move away, then come back',toastCrack:'Ice cracked · move away and return',toastBreak:'Ice shattered',
   toastTele:'Teleported!',toastKey:'Key obtained',toastLocked:'Chest is locked — find the key',toastTrap:'Trap! Back to start, +5 seconds',
   clearAll:'🏆 All levels cleared',clearOne:'🎉 Chest opened',points:'pts',
   secUsed:'{1}s · {2} moves · {3} traps hit',record:'★ New record!',
@@ -367,7 +369,7 @@ function refreshOverlay(){
 const G={
   li:0, level:null, grid:[], player:{c:1,r:1}, px:1.5, py:1.5, moving:null,
   key:false, deaths:0, moves:0, time:0, score:0, lvlScore:{}, state:'menu',
-  last:0, tick:0, flash:0, toast:'', toastT:0, lastCrack:null
+  last:0, tick:0, flash:0, toast:'', toastT:0, lastCrack:null, slideStart:{c:1,r:1}
 };
 
 function loadLevel(i){
@@ -386,6 +388,7 @@ function slide(d){
   if(G.state!=='play'||G.moving) return;
   const [dc,dr]=dirVec(d);
   G.moves++;
+  G.slideStart={c:G.player.c,r:G.player.r};
   advance(G.player.c,G.player.r,dc,dr);
 }
 function advance(c,r,dc,dr){
@@ -395,6 +398,8 @@ function advance(c,r,dc,dr){
   if(ch==='#'){ G.moving=null; return; }
   if(ch==='B'){
     const k=`${nc},${nr}`;
+    // 助跑：起跑点距冰砖至少 2 格（中间至少隔一格空白），贴着推无效
+    if(Math.abs(nc-G.slideStart.c)+Math.abs(nr-G.slideStart.r)<2){ toast(t('toastRunup')); G.moving=null; return; }
     if(G.lastCrack===k){ toast(t('toastNoop')); G.moving=null; return; }
     G.breaks[k]=(G.breaks[k]||2)-1;
     if(G.breaks[k]<=0){ G.grid[nr][nc]='.'; G.lastCrack=null; toast(t('toastBreak')); }
